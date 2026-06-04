@@ -1,0 +1,14 @@
+# NOTE: This is the north-south (service-mesh) posture. For the east-west
+# micro-gateway model this STRICT mode is superseded by PERMISSIVE +
+# NetworkPolicy — see api-governance/internal-auth/peer-auth.yaml and
+# networkpolicy.yaml. Do not apply both at once to team-payments.
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: default
+  namespace: team-payments
+spec:
+  # All pod-to-pod traffic in this namespace must use mTLS.
+  # Envoy sidecars enforce encryption and mutual identity via SPIFFE/SVID.
+  mtls:
+    mode: STRICT

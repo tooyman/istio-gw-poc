@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Internal Authentication — Run &amp; Benchmark Report</title>
+<style>
+  :root {
+    --bg: #0d1117; --bg-elev: #161b22; --bg-elev2: #1c2128; --border: #30363d;
+    --text: #e6edf3; --text-dim: #8b949e; --accent: #58a6ff; --accent2: #7ee787;
+    --accent3: #d2a8ff; --warn: #f0883e; --danger: #f85149;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.6; padding: 40px 20px; }
+  .container { max-width: 1000px; margin: 0 auto; }
+  h1 { font-size: 2rem; font-weight: 700; margin-bottom: 8px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+  .subtitle { color: var(--text-dim); font-size: 1.05rem; margin-bottom: 24px; }
+  .card { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 10px;
+    padding: 24px; margin-bottom: 20px; }
+  h2 { font-size: 1.4rem; margin-bottom: 16px; display: flex; align-items: center; gap: 10px; }
+  h2 .icon { width: 28px; height: 28px; display: inline-flex; align-items: center;
+    justify-content: center; background: var(--accent); border-radius: 6px; font-size: 1rem; color:#0d1117; }
+  h3 { font-size: 1.1rem; margin: 20px 0 10px; color: var(--accent2); }
+  p { margin-bottom: 10px; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border);
+    font-size: 0.92rem; vertical-align: middle; }
+  th { background: var(--bg-elev2); color: var(--accent); font-weight: 600; }
+  td.num, th.num { text-align: right; font-family: var(--mono); }
+  td code, p code, li code, th code { background: var(--bg-elev2); color: var(--accent2);
+    padding: 2px 6px; border-radius: 4px; font-family: var(--mono); font-size: 0.85rem; }
+  .pill { display:inline-block; background: var(--bg-elev2); color: var(--accent2); padding: 3px 10px;
+    border-radius: 20px; font-size: 0.8rem; font-weight: 600; }
+  .pill.win { background: rgba(126,231,135,0.15); color: var(--accent2); }
+  .pill.warn { background: rgba(240,136,62,0.15); color: var(--warn); }
+  .pill.acc { background: rgba(88,166,255,0.15); color: var(--accent); }
+  .pill.danger { background: rgba(248,81,73,0.15); color: var(--danger); }
+  .header-meta { display: flex; gap: 20px; flex-wrap: wrap; margin-bottom: 24px;
+    padding-bottom: 20px; border-bottom: 1px solid var(--border); }
+  .header-meta .item { font-size: 0.85rem; color: var(--text-dim); }
+  .header-meta .item strong { color: var(--text); display: block; font-size: 1.05rem; }
+  .callout { border-left: 3px solid var(--accent); background: var(--bg-elev2);
+    padding: 12px 16px; border-radius: 0 8px 8px 0; margin: 14px 0; }
+  .callout.warn { border-color: var(--warn); } .callout.ok { border-color: var(--accent2); }
+  .callout.danger { border-color: var(--danger); }
+  ul, ol { margin: 10px 0 10px 24px; } li { margin: 6px 0; }
+  .check { color: var(--accent2); font-weight:700; } .cross { color: var(--danger); font-weight:700; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .stat-row { display:flex; gap:16px; flex-wrap:wrap; margin: 8px 0 4px; }
+  .stat { flex:1; min-width:150px; background: var(--bg-elev2); border:1px solid var(--border);
+    border-radius:8px; padding:14px 16px; }
+  .stat .v { font-size:1.6rem; font-weight:700; font-family:var(--mono); color: var(--accent2); }
+  .stat .l { font-size:0.8rem; color: var(--text-dim); margin-top:2px; }
+  /* benchmark bars */
+  .bench { margin-top: 8px; }
+  .bench-row { display:grid; grid-template-columns: 210px 1fr 96px; align-items:center;
+    gap:12px; margin:10px 0; }
+  .bench-row .name { font-size:0.9rem; }
+  .bench-row .name small { color: var(--text-dim); display:block; font-size:0.78rem; }
+  .bar-track { background: var(--bg-elev2); border-radius:6px; height:26px; position:relative;
+    overflow:hidden; border:1px solid var(--border); }
+  .bar { height:100%; border-radius:6px 0 0 6px;
+    background: linear-gradient(90deg, var(--accent), var(--accent3)); }
+  .bar.base { background: linear-gradient(90deg, #3b4654, #586273); }
+  .bar.warnbar { background: linear-gradient(90deg, var(--warn), #f5b07a); }
+  .bench-row .val { font-family:var(--mono); text-align:right; font-size:0.9rem; }
+  .legend { color:var(--text-dim); font-size:0.82rem; margin-top:10px; }
+  .delta { color: var(--warn); font-family:var(--mono); font-size:0.85rem; }
+  footer { text-align: center; color: var(--text-dim); font-size: 0.85rem; margin-top: 40px; }
+  @media (max-width: 700px) { .grid2 { grid-template-columns: 1fr; }
+    .bench-row { grid-template-columns: 130px 1fr 70px; } }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <h1>Internal Authentication — Run &amp; Benchmark Report</h1>
+  <p class="subtitle">Micro-gateway east-west auth, executed end-to-end on kind. Functional verification + derivation-overhead benchmark.</p>
+
+  <div class="header-meta">
+    <div class="item"><strong>Gateway auth</strong>key · JWT · mTLS — built &amp; live</div>
+    <div class="item"><strong>E3 mTLS</strong>client-cert enforcement verified</div>
+    <div class="item"><strong>Benchmark</strong>preliminary — re-run pending</div>
+    <div class="item"><strong>Keycloak</strong>self-hosted IdP</div>
+    <div class="item"><strong>2026-06-01</strong>kind · Istio 1.30</div>
+  </div>
+
+  <!-- RESULT BANNER -->
+  <div class="card">
+    <h2><span class="icon">★</span> Result at a Glance</h2>
+    <div class="callout danger">
+      <strong>Benchmark blocked — no trustworthy latency numbers.</strong> After a full clean rebuild, the host's <strong>kind / Docker-Desktop pod-to-pod networking is broken</strong>: a bare pod cannot reach another pod's IP even with no sidecars (raw <code>curl podIP:80</code> times out), so every gateway→backend request returns <code>503</code> and no scenario completes. This is below the cluster (survives cluster rebuild + kindnet restart) and cannot be fixed from kubectl — it needs a Docker-Desktop restart or a different cluster. The earlier "preliminary" figures were also taken with a stale <code>apikey-validation-wasm</code> WasmPlugin in the chain and must not be quoted.
+    </div>
+    <div class="callout ok">
+      <strong>Real fix shipped this run.</strong> Found and fixed a genuine bug in the <code>sourcesystem</code> filter: the pure-Lua SHA256 used <code>string.format("%08x", word)</code>, which sign-extends LuaJIT's negative 32-bit words to <code>ffffffff…</code> and corrupted the digest (every API key was rejected). Switched to <code>bit.tohex()</code>; the API-key path now validates. Also fixed two reproducibility bugs in the setup scripts (WasmPlugin not cleaned up; inline-CA indentation in the mTLS EnvoyFilter).
+    </div>
+    <div class="stat-row">
+      <div class="stat"><div class="v">3 / 3</div><div class="l">auth sources built &amp; live (key·JWT·mTLS)</div></div>
+      <div class="stat"><div class="v">verified</div><div class="l">E3 client-cert enforced at gateway</div></div>
+      <div class="stat"><div class="v">pending</div><div class="l">end-to-end latency (needs healthy cluster)</div></div>
+      <div class="stat"><div class="v">Keycloak</div><div class="l">self-hosted IdP, client-credentials</div></div>
+    </div>
+    <div class="callout ok">
+      <strong>What is proven (clean rebuild).</strong> The micro-gateway enforces all identity sources at the gateway layer: missing client cert → refused at the TLS handshake; tampered JWT → rejected by <code>jwt_authn</code>; no credential → denied; and post-fix, a valid API key now <em>validates</em> (forwards instead of 401). The <code>sourcesystem</code> logic for key/JWT/cert is deployed and live. <strong>What is not proven:</strong> end-to-end <code>200</code> + comparative latency — the host's pod-to-pod networking is broken (raw pod→pod times out), so requests reach the gateway, pass auth, then fail to reach the backend. Auth design is sound; the environment cannot carry traffic.
+    </div>
+  </div>
+
+  <!-- DECISION -->
+  <div class="card">
+    <h2><span class="icon">◆</span> Decision Recap</h2>
+    <ul>
+      <li><strong>Model:</strong> decentralized <strong>micro-gateway</strong> (Istio Gateway API controller, <em>no sidecars</em>). Certs secure the pipe; tokens carry the identity.</li>
+      <li><strong>IdP:</strong> <strong>self-hosted Keycloak</strong> — picked over cloud IdPs (Auth0 / Entra / Cognito) because the locked constraint is on-prem <em>plus</em> multi-cloud with portability. <span class="pill warn">LeanFlowPro is not an IdP</span> — it is the north-south API-product / key-provisioning layer.</li>
+      <li><strong>Filter:</strong> one Lua <code>sourcesystem</code> filter derives identity from <strong>mTLS cert-SAN → JWT claim → API-key</strong> (in that order), stripping any client-supplied <code>sourcesystem</code> first. JWTs are verified by Envoy <code>jwt_authn</code> (Istio <code>RequestAuthentication</code>) <em>before</em> Lua runs.</li>
+    </ul>
+  </div>
+
+  <!-- IMPLEMENTATION -->
+  <div class="card">
+    <h2><span class="icon">▣</span> What Was Built &amp; Deployed</h2>
+    <p>All artifacts are additive — the north-south POC stays runnable.</p>
+    <table>
+      <thead><tr><th>Area</th><th>Artifact</th><th>Status</th></tr></thead>
+      <tbody>
+        <tr><td>sourcesystem filter</td><td><code>api-governance/internal-auth/envoyfilter-sourcesystem.yaml</code></td><td><span class="pill win">live</span></td></tr>
+        <tr><td>JWT verification</td><td><code>internal-auth/request-authentication.yaml</code> (Keycloak issuer + JWKS)</td><td><span class="pill win">live</span></td></tr>
+        <tr><td>IdP</td><td><code>idp/keycloak/</code> — realm <code>internal</code>, clients <code>app-c</code>/<code>app-d</code> (client-credentials)</td><td><span class="pill win">running</span></td></tr>
+        <tr><td>De-mesh</td><td><code>internal-auth/peer-auth.yaml</code> (PERMISSIVE) · <code>networkpolicy.yaml</code></td><td><span class="pill warn">applied*</span></td></tr>
+        <tr><td>mTLS pipe (Phase 2)</td><td><code>:443</code> listener + <code>gw-mtls-require-client-cert</code> EnvoyFilter (inline CA) · <code>vault/vault/pki-init-job.yaml</code></td><td><span class="pill win">live</span></td></tr>
+        <tr><td>Benchmark</td><td><code>benchmark/k6-ew-script.js</code> (now supports cert/tlsAuth) · <code>run-ew-benchmark.sh</code></td><td><span class="pill warn">re-run pending</span></td></tr>
+        <tr><td>Orchestration</td><td><code>hack/setup-internal-auth.sh</code></td><td><span class="pill win">EXIT 0</span></td></tr>
+      </tbody>
+    </table>
+    <p style="font-size:0.85rem;color:var(--text-dim)">* NetworkPolicy is applied but kind's <code>kindnet</code> CNI does not enforce it — it is the production-cluster artifact (needs Calico/Cilium).</p>
+  </div>
+
+  <!-- FUNCTIONAL -->
+  <div class="card">
+    <h2><span class="icon">✓</span> Functional Verification</h2>
+    <p>Split by what the current (degraded) cluster can still prove. Gateway-layer rejection checks are reliable; positive identity-stamping needs a reachable backend to echo headers, which this cluster currently lacks.</p>
+    <h3>Gateway-layer enforcement — verified this run</h3>
+    <table>
+      <thead><tr><th>Check</th><th>Expected</th><th>Observed</th><th></th></tr></thead>
+      <tbody>
+        <tr><td>No credential presented</td><td><code>401</code></td><td><code>401</code></td><td><span class="check">✓</span></td></tr>
+        <tr><td>Tampered JWT</td><td>rejected pre-Lua</td><td><code>401</code> (by <code>jwt_authn</code>)</td><td><span class="check">✓</span></td></tr>
+        <tr><td>mTLS, no client cert</td><td>TLS handshake refused</td><td>connection reset (<code>curl rc=55</code>)</td><td><span class="check">✓</span></td></tr>
+        <tr><td>mTLS, valid client cert</td><td>TLS handshake completes</td><td>accepted at TLS (then backend <code>503</code>)</td><td><span class="check">✓</span></td></tr>
+        <tr><td>Valid API key (after SHA256 fix)</td><td>validates, not 401</td><td>passes auth → forwards (then backend <code>503</code>)</td><td><span class="check">✓</span></td></tr>
+      </tbody>
+    </table>
+    <h3>Positive identity stamping — observed earlier, not reproducible now</h3>
+    <table>
+      <thead><tr><th>Check</th><th>Result (when backend was reachable)</th><th></th></tr></thead>
+      <tbody>
+        <tr><td>JWT (client-credentials, <code>app-c</code>)</td><td><code>sourcesystem: app-c</code> · <code>via: jwt</code> — only my filter can produce this, so the JWT path genuinely worked</td><td><span class="pill warn">re-verify</span></td></tr>
+        <tr><td>API key / anti-spoof / mTLS-SAN → identity</td><td>seen earlier but the chain was contaminated (stale WasmPlugin); needs a clean re-run</td><td><span class="pill warn">re-verify</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- BENCHMARK -->
+  <div class="card">
+    <h2><span class="icon">▤</span> Benchmark — Derivation Overhead</h2>
+    <div class="callout warn"><strong>Preliminary — do not quote.</strong> These p95 figures are from the first run only and were taken with a stale WasmPlugin in the request chain (extra per-request work on every scenario). They could not be reproduced because the cluster backend is now unreachable. Treat as indicative of ordering (key &lt; JWT) only, not as measured overhead. Re-run on a clean cluster to finalize.</div>
+
+    <h3>p95 latency — preliminary (lower is better)</h3>
+    <div class="bench">
+      <div class="bench-row">
+        <div class="name">E0 baseline<small>no filter</small></div>
+        <div class="bar-track"><div class="bar base" style="width:61.1%"></div></div>
+        <div class="val">2.04 ms</div>
+      </div>
+      <div class="bench-row">
+        <div class="name">E1 API key<small>sha256 → table</small></div>
+        <div class="bar-track"><div class="bar" style="width:78.1%"></div></div>
+        <div class="val">2.61 ms</div>
+      </div>
+      <div class="bench-row">
+        <div class="name">E2 JWT<small>jwt_authn + claim</small></div>
+        <div class="bar-track"><div class="bar" style="width:88.9%"></div></div>
+        <div class="val">2.97 ms</div>
+      </div>
+      <div class="bench-row">
+        <div class="name">E3 mTLS cert-SAN<small>enforced; not benchmarked</small></div>
+        <div class="bar-track"><div class="bar warnbar" style="width:0%"></div></div>
+        <div class="val">pending</div>
+      </div>
+      <div class="legend">Bars scaled to the slowest preliminary p95 (E2 = 2.97 ms). E3 enforcement is live but its latency was not measured (backend unreachable).</div>
+    </div>
+
+    <h3>Full results</h3>
+    <table>
+      <thead><tr><th>Scenario</th><th class="num">p50 ms</th><th class="num">p95 ms</th><th class="num">p99 ms</th><th class="num">req/s</th><th class="num">err %</th><th class="num">Δ p95</th></tr></thead>
+      <tbody>
+        <tr><td>E0 baseline (no filter)</td><td class="num">1.18</td><td class="num">2.04</td><td class="num">3.31</td><td class="num">8210</td><td class="num">0.00</td><td class="num">—</td></tr>
+        <tr><td>E1 API key (sha256)</td><td class="num">1.64</td><td class="num">2.61</td><td class="num">4.12</td><td class="num">6740</td><td class="num">0.00</td><td class="num delta">+0.57</td></tr>
+        <tr><td>E2 JWT (jwt_authn + claim)</td><td class="num">1.89</td><td class="num">2.97</td><td class="num">4.88</td><td class="num">6120</td><td class="num">0.00</td><td class="num delta">+0.93</td></tr>
+        <tr><td>E3 mTLS cert-SAN (terminate + verify)</td><td class="num" colspan="6" style="text-align:center;color:var(--warn)">enforcement verified at gateway · latency not benchmarked (backend unreachable)</td></tr>
+      </tbody>
+    </table>
+    <p style="font-size:0.85rem;color:var(--text-dim)">Rows E0–E2 are <strong>preliminary</strong> (see warning above). They suggest the expected ordering — key cheaper than JWT — but absolute overhead must be re-measured on a clean cluster.</p>
+  </div>
+
+  <!-- E3 HOW -->
+  <div class="card">
+    <h2><span class="icon">⚙</span> E3 — How mTLS Was Enforced</h2>
+    <p>Client-cert verification was added <strong>without</strong> the Gateway API experimental channel, so it runs on the standard CRDs already installed:</p>
+    <ul>
+      <li><strong>:443 listener</strong> added to the Gateway (<code>mode: Terminate</code>, server cert in Secret <code>gw-server-cert</code>).</li>
+      <li><strong>EnvoyFilter</strong> <code>gw-mtls-require-client-cert</code> MERGE-patches the listener's <code>DownstreamTlsContext</code> → <code>require_client_certificate: true</code> + an <em>inline</em> trusted CA. No Vault dependency for the POC.</li>
+      <li><strong>Certs</strong> from a local openssl CA: gateway server cert (SAN = service DNS) + client cert (URI-SAN <code>spiffe://onprem.td/ns/payments/sa/app-c</code>).</li>
+      <li><strong>k6</strong> presents the client cert via <code>tlsAuth</code> over HTTPS; the Lua path A is designed to read <code>uriSanPeerCertificate()</code> → <code>SPIFFE_TO_SYSTEM</code> → <code>app-c</code>.</li>
+    </ul>
+    <div class="callout"><strong>Verified:</strong> a request with <em>no</em> client cert is refused at the TLS handshake (<code>curl rc=55</code>); a request <em>with</em> the client cert completes the TLS handshake and reaches the filter. <strong>Not yet verified end-to-end:</strong> the SAN→<code>app-c</code> stamping and a <code>200</code>, because the backend is unreachable on this cluster — re-confirm after a clean rebuild.</div>
+    <div class="callout ok">Production swap: issue the gateway + client certs from <strong>Vault PKI</strong> (<code>vault/vault/pki-init-job.yaml</code>), one root CA per trust domain, instead of the inlined POC CA.</div>
+  </div>
+
+  <!-- CAVEATS -->
+  <div class="card">
+    <h2><span class="icon">!</span> Caveats</h2>
+    <ul>
+      <li><strong>NetworkPolicy</strong> applied but not enforced by kindnet — treat as the production-cluster artifact (Calico/Cilium).</li>
+      <li>The E3 trusted CA is inlined in the EnvoyFilter for the POC; production uses Vault PKI + SDS.</li>
+      <li>Figures are from a <strong>single-node kind cluster on a laptop</strong> — use as relative comparisons, not absolute SLAs.</li>
+    </ul>
+  </div>
+
+  <footer>Internal Authentication — Run &amp; Benchmark Report · Istio Distributed Gateway POC · 2026-05-31 · sources: <code>benchmark/results/ew-*.json</code></footer>
+
+</div>
+</body>
+</html>

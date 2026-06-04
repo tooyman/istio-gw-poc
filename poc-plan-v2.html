@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Istio Distributed Gateway — POC Plan v2</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d27;
+    --surface2: #22263a;
+    --border: #2e3352;
+    --accent: #5b7fff;
+    --accent2: #a78bfa;
+    --green: #34d399;
+    --yellow: #fbbf24;
+    --red: #f87171;
+    --cyan: #22d3ee;
+    --orange: #fb923c;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --code-bg: #0d1117;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 15px; line-height: 1.75; padding: 2rem 1rem;
+  }
+  .wrap { max-width: 1000px; margin: 0 auto; }
+
+  /* ── header ── */
+  .hdr {
+    background: linear-gradient(135deg,#14172200,#1e234066);
+    border: 1px solid var(--border); border-left: 5px solid var(--accent);
+    border-radius: 0 12px 12px 0; padding: 1.8rem 2rem; margin-bottom: 2.5rem;
+  }
+  .hdr h1 { font-size: 1.8rem; font-weight: 700; color: #fff; }
+  .hdr p  { color: var(--muted); margin-top: .4rem; font-size: .95rem; }
+  .pills  { margin-top: 1rem; display: flex; flex-wrap: wrap; gap: .4rem; }
+  .pill {
+    font-size: .72rem; font-weight: 700; padding: .2rem .75rem;
+    border-radius: 20px; text-transform: uppercase; letter-spacing: .05em; border: 1px solid;
+  }
+  .p-blue   { color: var(--accent);  border-color: var(--accent);  background: rgba(91,127,255,.1); }
+  .p-green  { color: var(--green);   border-color: var(--green);   background: rgba(52,211,153,.1); }
+  .p-cyan   { color: var(--cyan);    border-color: var(--cyan);    background: rgba(34,211,238,.1); }
+  .p-orange { color: var(--orange);  border-color: var(--orange);  background: rgba(251,146,60,.1); }
+  .p-purple { color: var(--accent2); border-color: var(--accent2); background: rgba(167,139,250,.1); }
+
+  /* ── toc ── */
+  .toc { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 1.2rem 1.5rem; margin-bottom: 2.5rem; }
+  .toc-lbl { font-size: .74rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: .7rem; }
+  .toc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .2rem 2rem; }
+  @media(max-width:560px){ .toc-grid { grid-template-columns: 1fr; } }
+  .toc a { color: var(--accent); text-decoration: none; font-size: .9rem; }
+  .toc a:hover { text-decoration: underline; }
+  .tn { color: var(--muted); font-size: .78rem; margin-right: .3rem; }
+
+  /* ── sections ── */
+  section { margin-bottom: 3rem; scroll-margin-top: 1rem; }
+  h2 {
+    font-size: 1.12rem; font-weight: 700; color: #fff;
+    border-bottom: 1px solid var(--border); padding-bottom: .5rem; margin-bottom: 1.3rem;
+    display: flex; align-items: center; gap: .65rem;
+  }
+  .sn {
+    background: var(--accent); color: #fff; font-size: .72rem; font-weight: 700;
+    width: 22px; height: 22px; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  h3 { font-size: 1rem; font-weight: 600; color: var(--accent2); margin: 1.4rem 0 .6rem; }
+  h4 { font-size: .9rem; font-weight: 600; color: var(--yellow); margin: 1rem 0 .4rem; }
+  p  { margin-bottom: .8rem; }
+  ul, ol { padding-left: 1.5rem; margin-bottom: .8rem; }
+  li { margin: .3rem 0; }
+  strong { color: #fff; }
+
+  /* ── code ── */
+  pre {
+    background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px;
+    padding: 1rem 1.2rem; overflow-x: auto;
+    font-family: "SF Mono","Fira Code",Consolas,monospace;
+    font-size: .79rem; line-height: 1.65; color: #c9d1d9; margin: .8rem 0;
+  }
+  code {
+    font-family: "SF Mono","Fira Code",Consolas,monospace;
+    background: var(--code-bg); border: 1px solid var(--border); border-radius: 4px;
+    padding: .1rem .4rem; font-size: .82em; color: var(--accent2);
+  }
+  pre code { background: none; border: none; padding: 0; font-size: inherit; color: inherit; border-radius: 0; }
+
+  /* syntax */
+  .k  { color: #ff7b72; }
+  .s  { color: #a5d6ff; }
+  .c  { color: #8b949e; font-style: italic; }
+  .n  { color: #79c0ff; }
+  .f  { color: #d2a8ff; }
+  .t  { color: #ffa657; }
+  .v  { color: #7ee787; }
+
+  /* ── goals table ── */
+  .goals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin: 1rem 0; }
+  @media(max-width:640px){ .goals { grid-template-columns: 1fr; } }
+  .goal {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    padding: 1.1rem 1.2rem; position: relative; overflow: hidden;
+  }
+  .goal::before {
+    content: attr(data-num);
+    position: absolute; top: -8px; right: 8px;
+    font-size: 5rem; font-weight: 900; color: var(--surface2);
+    line-height: 1; pointer-events: none; user-select: none;
+  }
+  .goal h4 { margin-top: 0; font-size: .9rem; }
+  .goal p  { font-size: .86rem; color: var(--muted); margin-bottom: 0; }
+  .goal .signal { font-size: .8rem; color: var(--green); margin-top: .6rem; display: flex; align-items: flex-start; gap: .3rem; }
+
+  /* ── role bands ── */
+  .roles { display: flex; flex-direction: column; gap: 0; border-radius: 12px; overflow: hidden; border: 1px solid var(--border); margin: 1rem 0; }
+  .role-row { display: grid; grid-template-columns: 160px 1fr 1fr; align-items: stretch; }
+  .role-row + .role-row { border-top: 1px solid var(--border); }
+  .role-label {
+    padding: 1rem 1.1rem;
+    background: var(--surface2);
+    border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; justify-content: center;
+  }
+  .role-label .name { font-size: .82rem; font-weight: 700; }
+  .role-label .sub  { font-size: .74rem; color: var(--muted); margin-top: .2rem; }
+  .role-resources, .role-ns {
+    padding: .8rem 1rem;
+    font-size: .84rem;
+  }
+  .role-ns { border-left: 1px solid var(--border); color: var(--muted); font-family: "SF Mono","Fira Code",Consolas,monospace; font-size: .78rem; }
+  .role-row:first-child .role-label .name { color: var(--cyan); }
+  .role-row:nth-child(2) .role-label .name { color: var(--green); }
+  .role-row:nth-child(3) .role-label .name { color: var(--accent2); }
+  .rh { display: grid; grid-template-columns: 160px 1fr 1fr; background: var(--surface2); border-bottom: 1px solid var(--border); }
+  .rh div { padding: .45rem 1rem; font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .rh div + div { border-left: 1px solid var(--border); }
+  .tag {
+    display: inline-block; font-size: .72rem; font-weight: 600; padding: .1rem .5rem;
+    border-radius: 4px; margin: .15rem .1rem; font-family: "SF Mono","Fira Code",Consolas,monospace;
+  }
+  .tag-blue   { background: rgba(91,127,255,.15);  color: var(--accent); }
+  .tag-green  { background: rgba(52,211,153,.15);  color: var(--green); }
+  .tag-purple { background: rgba(167,139,250,.15); color: var(--accent2); }
+
+  /* ── tree ── */
+  .tree {
+    background: var(--code-bg); border: 1px solid var(--border); border-radius: 10px;
+    padding: 1.2rem 1.5rem; overflow-x: auto;
+  }
+  .tree pre { background: none; border: none; padding: 0; margin: 0; font-size: .8rem; }
+  .tr-d { color: var(--accent); font-weight: 600; }
+  .tr-f { color: #c9d1d9; }
+  .tr-c { color: #8b949e; font-style: italic; }
+  .tr-i { color: var(--cyan); }
+  .tr-a { color: var(--green); }
+  .tr-g { color: var(--accent2); }
+
+  /* ── flow ── */
+  .flow {
+    background: var(--surface2); border: 1px solid var(--border); border-radius: 10px;
+    padding: 1.2rem 1.5rem; margin: 1rem 0;
+  }
+  .flow pre { background: none; border: none; padding: 0; margin: 0; font-size: .82rem; }
+
+  /* ── table ── */
+  table { width: 100%; border-collapse: collapse; font-size: .86rem; margin: .8rem 0; }
+  th {
+    text-align: left; background: var(--surface2); color: var(--muted);
+    font-size: .73rem; text-transform: uppercase; letter-spacing: .06em;
+    padding: .55rem .9rem; border-bottom: 1px solid var(--border);
+  }
+  td { padding: .55rem .9rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+  tr:nth-child(even) td { background: rgba(255,255,255,.02); }
+
+  /* priority pills */
+  .p0 { color: var(--red);    background: rgba(248,113,113,.12); border-radius: 4px; padding: .1rem .45rem; font-size: .73rem; font-weight: 700; }
+  .p1 { color: var(--yellow); background: rgba(251,191,36,.12);  border-radius: 4px; padding: .1rem .45rem; font-size: .73rem; font-weight: 700; }
+  .p2 { color: var(--muted);  background: rgba(148,163,184,.1);  border-radius: 4px; padding: .1rem .45rem; font-size: .73rem; font-weight: 700; }
+
+  /* ── callouts ── */
+  .note {
+    border-radius: 8px; padding: .85rem 1.1rem; margin: 1rem 0;
+    border-left: 4px solid; font-size: .9rem;
+  }
+  .note strong { display: block; margin-bottom: .25rem; font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; }
+  .note.info  { background: #151e35; border-color: var(--accent);  } .note.info  strong { color: var(--accent); }
+  .note.tip   { background: #0d2218; border-color: var(--green);   } .note.tip   strong { color: var(--green); }
+  .note.warn  { background: #2a1e0a; border-color: var(--yellow);  } .note.warn  strong { color: var(--yellow); }
+
+  /* ── verify ── */
+  .vlist { display: flex; flex-direction: column; gap: 1rem; margin: 1rem 0; }
+  .vitem { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  .vhdr  { padding: .6rem 1rem; background: var(--surface2); display: flex; align-items: center; gap: .7rem; font-size: .87rem; font-weight: 600; }
+  .vbadge { font-size: .7rem; font-weight: 700; padding: .15rem .55rem; border-radius: 4px; text-transform: uppercase; }
+  .vb-ok   { background: rgba(52,211,153,.15); color: var(--green); }
+  .vb-fail { background: rgba(248,113,113,.15); color: var(--red); }
+  .vb-info { background: rgba(34,211,238,.15);  color: var(--cyan); }
+  .vitem pre { border: none; border-radius: 0; margin: 0; }
+
+  /* ── steps ── */
+  .steps { counter-reset: s; display: flex; flex-direction: column; gap: .6rem; margin: 1rem 0; }
+  .step {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+    padding: .75rem 1rem .75rem 3.2rem; position: relative; font-size: .9rem; counter-increment: s;
+  }
+  .step::before {
+    content: counter(s);
+    position: absolute; left: .9rem; top: 50%; transform: translateY(-50%);
+    background: var(--accent); color: #fff; width: 22px; height: 22px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: .72rem; font-weight: 700;
+  }
+
+  hr { border: none; border-top: 1px solid var(--border); margin: 2.5rem 0; }
+  footer { text-align: center; color: var(--muted); font-size: .8rem; padding-bottom: 2rem; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<!-- HEADER -->
+<div class="hdr">
+  <h1>Istio Distributed Gateway — POC Plan</h1>
+  <p>Gateway API migration path · Key/policy governance proof · Multi-team discipline demonstration</p>
+  <div class="pills">
+    <span class="pill p-blue">Istio Gateway API</span>
+    <span class="pill p-green">Kind · Local</span>
+    <span class="pill p-cyan">EnvoyFilter · Lua</span>
+    <span class="pill p-orange">Nginx → Gateway API migration</span>
+    <span class="pill p-purple">LeanFlowPro interface</span>
+  </div>
+</div>
+
+<!-- TOC -->
+<div class="toc">
+  <div class="toc-lbl">Contents</div>
+  <div class="toc-grid">
+    <div><a href="#context"><span class="tn">1</span>Context &amp; Background</a></div>
+    <div><a href="#goals"><span class="tn">2</span>Three POC Goals</a></div>
+    <div><a href="#teams"><span class="tn">3</span>Multi-Team Model</a></div>
+    <div><a href="#repo"><span class="tn">4</span>Repository Structure</a></div>
+    <div><a href="#apikey"><span class="tn">5</span>API Key Validation Design</a></div>
+    <div><a href="#crossns"><span class="tn">6</span>Cross-Namespace Routing</a></div>
+    <div><a href="#security"><span class="tn">7</span>mTLS &amp; AuthorizationPolicy</a></div>
+    <div><a href="#gaps"><span class="tn">8</span>Gap Analysis</a></div>
+    <div><a href="#interface"><span class="tn">9</span>LeanFlowPro Contracts</a></div>
+    <div><a href="#setup"><span class="tn">10</span>Setup &amp; Verification</a></div>
+  </div>
+</div>
+
+<!-- 1 CONTEXT -->
+<section id="context">
+  <h2><span class="sn">1</span> Context &amp; Background</h2>
+  <p>
+    The organisation is <strong>mid-migration from nginx Ingress to Kubernetes Gateway API</strong>.
+    The Kubernetes project no longer maintains the nginx Ingress Controller, making Gateway API
+    the forward-compatible path for all teams.
+  </p>
+  <p>
+    <strong>Kong</strong> (centralised gateway) and <strong>LeanFlowPro</strong> (API key governance + SDLC provisioning)
+    are already running in production. This POC is concerned only with the
+    <strong>distributed gateway leg</strong> — Istio Gateway API Controller — and does not touch
+    Kong or LeanFlowPro internals.
+  </p>
+  <div class="note info">
+    <strong>Why Istio Gateway API, not Istio Ingress</strong>
+    Istio's own Ingress Controller is also being deprecated in favour of Gateway API.
+    This POC targets <code>gateway.networking.k8s.io/v1</code> (stable) resources only —
+    no VirtualService, no DestinationRule, no legacy Istio Ingress annotations.
+  </div>
+</section>
+
+<!-- 2 GOALS -->
+<section id="goals">
+  <h2><span class="sn">2</span> Three POC Goals</h2>
+  <div class="goals">
+    <div class="goal" data-num="1">
+      <h4 style="color:var(--cyan)">Prove governance works</h4>
+      <p>Key/secret operation and policy assignment function correctly with Istio Gateway Controller.</p>
+      <div class="signal">✓ <span><code>x-api-key</code> validation, AuthorizationPolicy, and mTLS enforce correctly end-to-end</span></div>
+    </div>
+    <div class="goal" data-num="2">
+      <h4 style="color:var(--yellow)">Identify gaps</h4>
+      <p>What does Gateway API give for free vs what still needs to be built on top of LeanFlowPro / existing stack?</p>
+      <div class="signal">✓ <span>Written gap analysis: native capabilities vs to-build list with priorities</span></div>
+    </div>
+    <div class="goal" data-num="3">
+      <h4 style="color:var(--green)">Multi-team discipline</h4>
+      <p>Infra team provisions gateway. App team defines routes. Enterprise API team manages keys and policies.</p>
+      <div class="signal">✓ <span>Three separate namespace + folder domains; each independently deployable</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- 3 TEAMS -->
+<section id="teams">
+  <h2><span class="sn">3</span> Multi-Team Model</h2>
+  <p>
+    Gateway API's resource hierarchy maps directly onto team ownership.
+    This is the core design principle the POC demonstrates — and the primary reason to prefer
+    Gateway API over nginx Ingress annotations.
+  </p>
+
+  <div class="roles">
+    <div class="rh">
+      <div>Team / Role</div>
+      <div>Owns these resources</div>
+      <div>Namespace</div>
+    </div>
+    <div class="role-row">
+      <div class="role-label">
+        <div class="name">Infra Team</div>
+        <div class="sub">Platform / cluster ops</div>
+      </div>
+      <div class="role-resources">
+        <span class="tag tag-blue">GatewayClass</span>
+        <span class="tag tag-blue">Gateway</span>
+        <br><small style="color:var(--muted)">Provisions the gateway infrastructure once. App teams never touch these.</small>
+      </div>
+      <div class="role-ns">cluster-scoped<br><code>infra</code></div>
+    </div>
+    <div class="role-row">
+      <div class="role-label">
+        <div class="name">App Team</div>
+        <div class="sub">Service / product owners</div>
+      </div>
+      <div class="role-resources">
+        <span class="tag tag-green">HTTPRoute</span>
+        <span class="tag tag-green">ReferenceGrant</span>
+        <span class="tag tag-green">Service / Pods</span>
+        <br><small style="color:var(--muted)">Self-serve route registration — no infra access needed.</small>
+      </div>
+      <div class="role-ns"><code>team-payments</code><br><small>(one ns per team)</small></div>
+    </div>
+    <div class="role-row">
+      <div class="role-label">
+        <div class="name">Enterprise API Team</div>
+        <div class="sub">LeanFlowPro governed</div>
+      </div>
+      <div class="role-resources">
+        <span class="tag tag-purple">EnvoyFilter</span>
+        <span class="tag tag-purple">AuthorizationPolicy</span>
+        <span class="tag tag-purple">PeerAuthentication</span>
+        <span class="tag tag-purple">Consumer Secrets</span>
+        <br><small style="color:var(--muted)">Controls who can call what. Keys provisioned via LeanFlowPro approval flow.</small>
+      </div>
+      <div class="role-ns"><code>infra</code> (filter)<br><code>team-payments</code> (policy)</div>
+    </div>
+  </div>
+
+  <div class="note tip">
+    <strong>Key Gateway API insight</strong>
+    The <code>ReferenceGrant</code> in the app team's namespace is the explicit handshake:
+    it grants the Gateway in <code>infra</code> permission to serve traffic for routes in <code>team-payments</code>.
+    No infra team involvement needed. This is the self-service model nginx Ingress could never cleanly provide.
+  </div>
+</section>
+
+<!-- 4 REPO -->
+<section id="repo">
+  <h2><span class="sn">4</span> Repository Structure</h2>
+  <p>Layout mirrors the three team domains. In production each folder maps to a separate CI pipeline with its own RBAC.</p>
+  <div class="tree">
+<pre><span class="tr-d">istio-gw/</span>
+│
+├── <span class="tr-d">hack/</span>
+│   ├── <span class="tr-f">setup.sh</span>          <span class="tr-c"># One command: kind + Istio + Gateway API CRDs + all manifests</span>
+│   └── <span class="tr-f">teardown.sh</span>
+│
+├── <span class="tr-i">infra-team/</span>         <span class="tr-c">── Infra team domain ─────────────────────────────</span>
+│   ├── <span class="tr-f">namespace.yaml</span>    <span class="tr-c"># infra namespace</span>
+│   ├── <span class="tr-f">gatewayclass.yaml</span> <span class="tr-c"># GatewayClass (cluster-scoped, Istio controller)</span>
+│   └── <span class="tr-f">gateway.yaml</span>      <span class="tr-c"># Gateway — HTTP :80 in infra namespace</span>
+│
+├── <span class="tr-a">app-team/</span>           <span class="tr-c">── App team domain ───────────────────────────────</span>
+│   └── <span class="tr-a">team-payments/</span>
+│       ├── <span class="tr-f">namespace.yaml</span>    <span class="tr-c"># team-payments ns (istio-injection=enabled)</span>
+│       ├── <span class="tr-f">backend.yaml</span>      <span class="tr-c"># httpbin deployment + ClusterIP Service</span>
+│       ├── <span class="tr-f">httproute.yaml</span>    <span class="tr-c"># HTTPRoute /api/payments/** → backend (cross-namespace)</span>
+│       └── <span class="tr-f">referencegrant.yaml</span> <span class="tr-c"># Grants infra/Gateway permission to bind this route</span>
+│
+├── <span class="tr-g">api-governance/</span>     <span class="tr-c">── Enterprise API team domain ────────────────────</span>
+│   ├── <span class="tr-g">envoyfilter/</span>
+│   │   └── <span class="tr-f">apikey-validation.yaml</span>  <span class="tr-c"># Lua: validates x-api-key on gateway pod</span>
+│   ├── <span class="tr-g">security/</span>
+│   │   ├── <span class="tr-f">peer-auth.yaml</span>           <span class="tr-c"># PeerAuthentication STRICT (team-payments ns)</span>
+│   │   └── <span class="tr-f">authz-policy.yaml</span>        <span class="tr-c"># deny-all + allow gateway → backend</span>
+│   └── <span class="tr-g">interface/</span>              <span class="tr-c">← LeanFlowPro integration contracts</span>
+│       ├── <span class="tr-g">schemas/</span>
+│       │   ├── <span class="tr-f">apikey-provision.json</span>   <span class="tr-c"># JSON Schema: LFP key provisioning payload</span>
+│       │   └── <span class="tr-f">policy-assign.json</span>      <span class="tr-c"># JSON Schema: LFP policy assignment payload</span>
+│       └── <span class="tr-g">templates/</span>
+│           ├── <span class="tr-f">consumer-secret.yaml</span>    <span class="tr-c"># Secret LFP creates per approved consumer</span>
+│           ├── <span class="tr-f">envoyfilter-delta.yaml</span>  <span class="tr-c"># EnvoyFilter diff when a key is added/removed</span>
+│           └── <span class="tr-f">authz-allow.yaml</span>        <span class="tr-c"># Parameterised AuthorizationPolicy allow rule</span>
+│
+└── <span class="tr-f">README.md</span>              <span class="tr-c"># Setup guide + test commands + gap analysis</span></pre>
+  </div>
+</section>
+
+<!-- 5 APIKEY -->
+<section id="apikey">
+  <h2><span class="sn">5</span> API Key Validation Design</h2>
+
+  <div class="flow">
+<pre>
+[Client]  x-api-key: demo-key-001
+    │
+    ▼
+[Istio Gateway Pod — infra namespace]
+    Envoy Lua HTTP filter:
+      ① Read x-api-key header
+      ② Missing?          → 401  {"error":"missing x-api-key header"}
+      ③ Not in allowlist? → 401  {"error":"invalid api key"}
+      ④ Valid             → pass through ──────────────────────────────►
+                                                                        │
+                                                               [HTTPRoute match]
+                                                                        │
+                                                               [backend-svc:8080]
+                                                                        │
+                                                                    [200 OK]
+</pre>
+  </div>
+
+  <h3>Lua filter (envoyfilter/apikey-validation.yaml)</h3>
+  <pre><span class="k">function</span> <span class="f">envoy_on_request</span>(request_handle)
+  <span class="k">local</span> key = request_handle:<span class="f">headers</span>():<span class="f">get</span>(<span class="s">"x-api-key"</span>)
+
+  <span class="k">if not</span> key <span class="k">then</span>
+    request_handle:<span class="f">respond</span>(
+      {[<span class="s">":status"</span>] = <span class="s">"401"</span>}, <span class="s">'{"error":"missing x-api-key header"}'</span>)
+    <span class="k">return</span>
+  <span class="k">end</span>
+
+  <span class="c">-- POC: inline table — rendered from ConfigMap at deploy time</span>
+  <span class="c">-- Production: updated by key-sync controller watching consumer Secrets</span>
+  <span class="k">local</span> allowed = {
+    [<span class="s">"demo-key-001"</span>] = <span class="n">true</span>,
+    [<span class="s">"demo-key-002"</span>] = <span class="n">true</span>
+  }
+
+  <span class="k">if not</span> allowed[key] <span class="k">then</span>
+    request_handle:<span class="f">respond</span>(
+      {[<span class="s">":status"</span>] = <span class="s">"401"</span>}, <span class="s">'{"error":"invalid api key"}'</span>)
+    <span class="k">return</span>
+  <span class="k">end</span>
+<span class="k">end</span></pre>
+
+  <div class="note warn">
+    <strong>POC vs production</strong>
+    Inline keys keep the POC dependency-free. The production path (documented in
+    <code>interface/templates/envoyfilter-delta.yaml</code>) replaces the inline table with keys
+    loaded from a k8s Secret maintained by LeanFlowPro.
+  </div>
+</section>
+
+<!-- 6 CROSS-NS -->
+<section id="crossns">
+  <h2><span class="sn">6</span> Cross-Namespace Routing</h2>
+  <p>
+    This is one of the most important things to demonstrate — it is the mechanism that gives app teams
+    self-service route registration without any infra team involvement.
+  </p>
+
+  <div class="flow">
+<pre>
+┌──────────────── infra namespace ────────────────┐
+│  GatewayClass                                   │
+│      └─► Gateway (poc-gateway)                  │
+│               ▲                                 │
+│               │  parentRef (cross-ns attach)    │
+└───────────────│─────────────────────────────────┘
+                │
+┌──────────── team-payments namespace ────────────┐
+│  HTTPRoute                                      │
+│    parentRef:  infra/poc-gateway  ──────────────┘
+│    rules:      /api/payments/** → backend-svc    │
+│                                                  │
+│  ReferenceGrant                                  │
+│    from: Gateway in namespace infra              │
+│    to:   HTTPRoute in this namespace  ◄──(key)   │
+│                                                  │
+│  backend-svc (httpbin)                           │
+└──────────────────────────────────────────────────┘
+</pre>
+  </div>
+
+  <h3>ReferenceGrant (app-team/team-payments/referencegrant.yaml)</h3>
+  <pre><span class="t">apiVersion</span>: <span class="s">gateway.networking.k8s.io/v1beta1</span>
+<span class="t">kind</span>: <span class="s">ReferenceGrant</span>
+<span class="t">metadata</span>:
+  <span class="t">name</span>: <span class="s">allow-infra-gateway</span>
+  <span class="t">namespace</span>: <span class="s">team-payments</span>   <span class="c"># lives in the app team's namespace</span>
+<span class="t">spec</span>:
+  <span class="t">from</span>:
+    - <span class="t">group</span>: <span class="s">gateway.networking.k8s.io</span>
+      <span class="t">kind</span>:  <span class="s">Gateway</span>
+      <span class="t">namespace</span>: <span class="s">infra</span>         <span class="c"># only this specific Gateway may bind</span>
+  <span class="t">to</span>:
+    - <span class="t">group</span>: <span class="s">""</span>
+      <span class="t">kind</span>:  <span class="s">Service</span></pre>
+</section>
+
+<!-- 7 SECURITY -->
+<section id="security">
+  <h2><span class="sn">7</span> mTLS &amp; AuthorizationPolicy</h2>
+
+  <div class="note tip">
+    <strong>Zero-trust baseline</strong>
+    STRICT mTLS + deny-all AuthorizationPolicy means nothing talks to anything unless
+    explicitly permitted. This is the policy that the Enterprise API team owns and
+    LeanFlowPro governs via the interface contracts.
+  </div>
+
+  <h3>PeerAuthentication — STRICT mTLS</h3>
+  <pre><span class="t">apiVersion</span>: <span class="s">security.istio.io/v1</span>
+<span class="t">kind</span>: <span class="s">PeerAuthentication</span>
+<span class="t">metadata</span>:
+  <span class="t">name</span>: <span class="s">default</span>
+  <span class="t">namespace</span>: <span class="s">team-payments</span>
+<span class="t">spec</span>:
+  <span class="t">mtls</span>:
+    <span class="t">mode</span>: <span class="s">STRICT</span></pre>
+
+  <h3>AuthorizationPolicy — deny-all + allow gateway</h3>
+  <pre><span class="c"># Deny everything by default</span>
+<span class="t">apiVersion</span>: <span class="s">security.istio.io/v1</span>
+<span class="t">kind</span>: <span class="s">AuthorizationPolicy</span>
+<span class="t">metadata</span>: { <span class="t">name</span>: <span class="s">deny-all</span>, <span class="t">namespace</span>: <span class="s">team-payments</span> }
+<span class="t">spec</span>: {}
+---
+<span class="c"># Allow only the Istio gateway service account to reach the backend</span>
+<span class="t">apiVersion</span>: <span class="s">security.istio.io/v1</span>
+<span class="t">kind</span>: <span class="s">AuthorizationPolicy</span>
+<span class="t">metadata</span>: { <span class="t">name</span>: <span class="s">allow-gateway-to-backend</span>, <span class="t">namespace</span>: <span class="s">team-payments</span> }
+<span class="t">spec</span>:
+  <span class="t">selector</span>:
+    <span class="t">matchLabels</span>: { <span class="t">app</span>: <span class="s">backend</span> }
+  <span class="t">action</span>: <span class="s">ALLOW</span>
+  <span class="t">rules</span>:
+    - <span class="t">from</span>:
+        - <span class="t">source</span>:
+            <span class="t">principals</span>:
+              - <span class="s">"cluster.local/ns/infra/sa/poc-gateway-istio"</span></pre>
+</section>
+
+<!-- 8 GAPS -->
+<section id="gaps">
+  <h2><span class="sn">8</span> Gap Analysis</h2>
+  <p>
+    This is <strong>Goal 2</strong> of the POC — documenting what Gateway API provides natively
+    vs what needs to be built to complete the distributed gateway pattern for production.
+  </p>
+
+  <h3>What Gateway API gives natively (vs nginx Ingress)</h3>
+  <table>
+    <thead><tr><th>Capability</th><th>How</th></tr></thead>
+    <tbody>
+      <tr><td>Role-separated resource ownership</td><td>GatewayClass / Gateway / HTTPRoute hierarchy</td></tr>
+      <tr><td>Cross-namespace route self-service</td><td><code>parentRef</code> + <code>ReferenceGrant</code></td></tr>
+      <tr><td>Multi-team self-service</td><td>App team registers routes without infra access</td></tr>
+      <tr><td>Portable config</td><td>Works with Istio, Envoy Gateway, nginx-gateway-fabric, etc.</td></tr>
+      <tr><td>Native TLS termination</td><td>Gateway listener + cert Secret ref</td></tr>
+      <tr><td>Traffic splitting / weighted routing</td><td>HTTPRoute <code>backendRefs[].weight</code></td></tr>
+      <tr><td>Header-based routing</td><td>HTTPRoute <code>matches[].headers</code></td></tr>
+      <tr><td>Request/response header manipulation</td><td>HTTPRoute <code>filters[].requestHeaderModifier</code></td></tr>
+    </tbody>
+  </table>
+
+  <h3>What still needs to be built (to-build list for production)</h3>
+  <table>
+    <thead><tr><th>Gap</th><th>What's needed</th><th>Priority</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><strong>API key validation</strong></td>
+        <td>EnvoyFilter (Lua or WASM) — Gateway API has no native API key auth mechanism</td>
+        <td><span class="p0">P0</span></td>
+      </tr>
+      <tr>
+        <td><strong>LeanFlowPro → Istio provisioning bridge</strong></td>
+        <td>Key-sync controller watching consumer Secrets (or ESO + reload hook)</td>
+        <td><span class="p0">P0</span></td>
+      </tr>
+      <tr>
+        <td><strong>Rate limiting</strong></td>
+        <td>EnvoyFilter or external rate-limit service (Redis + Envoy RLS)</td>
+        <td><span class="p1">P1</span></td>
+      </tr>
+      <tr>
+        <td><strong>Key rotation</strong></td>
+        <td>ESO refresh interval + EnvoyFilter config reload trigger</td>
+        <td><span class="p1">P1</span></td>
+      </tr>
+      <tr>
+        <td><strong>Policy-as-code pipeline</strong></td>
+        <td>GitOps (ArgoCD/Flux) reconciling <code>api-governance/</code> per cluster</td>
+        <td><span class="p1">P1</span></td>
+      </tr>
+      <tr>
+        <td><strong>Audit logging</strong></td>
+        <td>Istio access log config + Envoy telemetry tap</td>
+        <td><span class="p2">P2</span></td>
+      </tr>
+      <tr>
+        <td><strong>Consumer identity propagation</strong></td>
+        <td>Forward resolved consumer ID as downstream header to backend service</td>
+        <td><span class="p2">P2</span></td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- 9 INTERFACE -->
+<section id="interface">
+  <h2><span class="sn">9</span> LeanFlowPro Interface Contracts</h2>
+  <p>
+    These contracts live in <code>api-governance/interface/</code> and are the documented handshake
+    between LeanFlowPro and the Istio distributed gateway. No LeanFlowPro code changes needed for the POC —
+    these are the specs that LeanFlowPro will implement in Phase 3.
+  </p>
+
+  <h3>Key Provisioning Schema</h3>
+  <pre>{
+  <span class="t">"$schema"</span>: <span class="s">"https://json-schema.org/draft/2020-12/schema"</span>,
+  <span class="t">"title"</span>: <span class="s">"APIKeyProvisionRequest"</span>,
+  <span class="t">"required"</span>: [<span class="s">"keyId"</span>, <span class="s">"hashedSecret"</span>, <span class="s">"consumer"</span>, <span class="s">"targetGateway"</span>],
+  <span class="t">"properties"</span>: {
+    <span class="t">"keyId"</span>:         { <span class="t">"type"</span>: <span class="s">"string"</span> },
+    <span class="t">"hashedSecret"</span>:  { <span class="t">"type"</span>: <span class="s">"string"</span>, <span class="t">"description"</span>: <span class="s">"bcrypt/PBKDF2 — never plaintext"</span> },
+    <span class="t">"consumer"</span>:      { <span class="t">"type"</span>: <span class="s">"string"</span> },
+    <span class="t">"targetGateway"</span>: { <span class="t">"enum"</span>: [<span class="s">"centralized"</span>, <span class="s">"distributed"</span>, <span class="s">"both"</span>] },
+    <span class="t">"targetCluster"</span>: { <span class="t">"type"</span>: <span class="s">"string"</span> },
+    <span class="t">"policies"</span>:      { <span class="t">"type"</span>: <span class="s">"array"</span>, <span class="t">"items"</span>: { <span class="t">"type"</span>: <span class="s">"string"</span> } },
+    <span class="t">"expiresAt"</span>:     { <span class="t">"type"</span>: <span class="s">"string"</span>, <span class="t">"format"</span>: <span class="s">"date-time"</span> }
+  }
+}</pre>
+
+  <h3>Consumer Secret Template</h3>
+  <p>What LeanFlowPro creates per approved consumer (<code>interface/templates/consumer-secret.yaml</code>):</p>
+  <pre><span class="t">apiVersion</span>: <span class="s">v1</span>
+<span class="t">kind</span>: <span class="s">Secret</span>
+<span class="t">metadata</span>:
+  <span class="t">name</span>: <span class="s">consumer-{{keyId}}</span>
+  <span class="t">namespace</span>: <span class="s">infra</span>              <span class="c"># enterprise API team's namespace</span>
+  <span class="t">labels</span>:
+    <span class="t">istio-gw/consumer</span>: <span class="s">"true"</span>    <span class="c"># key-sync controller watches this label</span>
+    <span class="t">istio-gw/key-id</span>:   <span class="s">"{{keyId}}"</span>
+    <span class="t">istio-gw/owner</span>:    <span class="s">"{{consumer}}"</span>
+  <span class="t">annotations</span>:
+    <span class="t">istio-gw/expires-at</span>: <span class="s">"{{expiresAt}}"</span>
+<span class="t">type</span>: <span class="s">Opaque</span>
+<span class="t">data</span>:
+  <span class="t">api-key</span>: <span class="s">{{base64(hashedSecret)}}</span>  <span class="c"># hashed, never plaintext</span></pre>
+</section>
+
+<!-- 10 SETUP -->
+<section id="setup">
+  <h2><span class="sn">10</span> Setup &amp; Verification</h2>
+
+  <h3>Setup steps (hack/setup.sh)</h3>
+  <div class="steps">
+    <div class="step"><code>kind create cluster --name istio-gw-poc</code></div>
+    <div class="step">Install Gateway API CRDs (standard channel v1.2.x) from kubernetes-sigs/gateway-api</div>
+    <div class="step"><code>istioctl install --set profile=minimal -y</code></div>
+    <div class="step">Apply <code>infra-team/</code> — namespace, GatewayClass, Gateway</div>
+    <div class="step">Apply <code>app-team/team-payments/</code> — namespace, backend, HTTPRoute, ReferenceGrant</div>
+    <div class="step">Apply <code>api-governance/envoyfilter/</code> — Lua API key filter</div>
+    <div class="step">Apply <code>api-governance/security/</code> — PeerAuthentication + AuthorizationPolicy</div>
+    <div class="step">Print port-forward command and test curl examples</div>
+  </div>
+
+  <h3>Verification tests</h3>
+  <pre><span class="c"># Port-forward the Istio gateway service</span>
+kubectl port-forward -n infra svc/poc-gateway-istio <span class="n">8080</span>:<span class="n">80</span></pre>
+
+  <div class="vlist">
+    <div class="vitem">
+      <div class="vhdr"><span class="vbadge vb-fail">401</span>Test 1 — Missing API key</div>
+      <pre>curl -i http://localhost:8080/api/payments/get
+<span class="c"># → 401  {"error":"missing x-api-key header"}</span></pre>
+    </div>
+    <div class="vitem">
+      <div class="vhdr"><span class="vbadge vb-fail">401</span>Test 2 — Invalid API key</div>
+      <pre>curl -i -H "x-api-key: wrong-key" http://localhost:8080/api/payments/get
+<span class="c"># → 401  {"error":"invalid api key"}</span></pre>
+    </div>
+    <div class="vitem">
+      <div class="vhdr"><span class="vbadge vb-ok">200</span>Test 3 — Valid API key passes through</div>
+      <pre>curl -i -H "x-api-key: demo-key-001" http://localhost:8080/api/payments/get
+<span class="c"># → 200  httpbin JSON response</span></pre>
+    </div>
+    <div class="vitem">
+      <div class="vhdr"><span class="vbadge vb-info">mTLS</span>Test 4 — Confirm STRICT mTLS is active</div>
+      <pre>istioctl x describe pod \
+  $(kubectl get pod -n team-payments -l app=backend -o name | head -1) \
+  -n team-payments
+<span class="c"># Look for: mTLS: STRICT</span></pre>
+    </div>
+    <div class="vitem">
+      <div class="vhdr"><span class="vbadge vb-fail">DENIED</span>Test 5 — Direct pod bypass is denied</div>
+      <pre>kubectl run -n team-payments bypass --image=curlimages/curl --rm -it \
+  -- curl http://backend-svc:8080/get
+<span class="c"># → RBAC: access denied  (AuthorizationPolicy deny-all enforcing)</span></pre>
+    </div>
+    <div class="vitem">
+      <div class="vhdr"><span class="vbadge vb-ok">ACCEPTED</span>Test 6 — Cross-namespace route status</div>
+      <pre>kubectl get httproute -n team-payments
+<span class="c"># Accepted: True   Programmed: True   (confirms cross-ns attach via ReferenceGrant)</span></pre>
+    </div>
+  </div>
+</section>
+
+<hr>
+<footer>POC Plan v2 · 2026-05-30 · Kong &amp; LeanFlowPro unchanged · LeanFlowPro wiring is Phase 3</footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Enhanced POC — Vault + ESO + Dual Filter Options</title>
+<style>
+  :root {
+    --bg:#0f1117; --surface:#1a1d27; --surface2:#22263a; --border:#2e3352;
+    --accent:#5b7fff; --accent2:#a78bfa; --green:#34d399; --yellow:#fbbf24;
+    --red:#f87171; --cyan:#22d3ee; --orange:#fb923c; --text:#e2e8f0; --muted:#94a3b8;
+    --code-bg:#0d1117;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-size:15px;line-height:1.75;padding:2rem 1rem;}
+  .wrap{max-width:1020px;margin:0 auto;}
+
+  /* header */
+  .hdr{background:linear-gradient(135deg,#14172200,#1e234066);border:1px solid var(--border);border-left:5px solid var(--orange);border-radius:0 12px 12px 0;padding:1.8rem 2rem;margin-bottom:2.5rem;}
+  .hdr h1{font-size:1.75rem;font-weight:700;color:#fff;}
+  .hdr .sub{color:var(--muted);margin-top:.4rem;font-size:.95rem;}
+  .pills{margin-top:1rem;display:flex;flex-wrap:wrap;gap:.4rem;}
+  .pill{font-size:.72rem;font-weight:700;padding:.2rem .75rem;border-radius:20px;text-transform:uppercase;letter-spacing:.05em;border:1px solid;}
+  .pb{color:var(--accent);border-color:var(--accent);background:rgba(91,127,255,.1);}
+  .pg{color:var(--green);border-color:var(--green);background:rgba(52,211,153,.1);}
+  .pc{color:var(--cyan);border-color:var(--cyan);background:rgba(34,211,238,.1);}
+  .pp{color:var(--accent2);border-color:var(--accent2);background:rgba(167,139,250,.1);}
+  .po{color:var(--orange);border-color:var(--orange);background:rgba(251,146,60,.1);}
+  .py{color:var(--yellow);border-color:var(--yellow);background:rgba(251,191,36,.1);}
+
+  /* toc */
+  .toc{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:1.2rem 1.5rem;margin-bottom:2.5rem;}
+  .toc-lbl{font-size:.73rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:.7rem;}
+  .toc-grid{display:grid;grid-template-columns:1fr 1fr;gap:.2rem 2rem;}
+  @media(max-width:560px){.toc-grid{grid-template-columns:1fr;}}
+  .toc a{color:var(--accent);text-decoration:none;font-size:.9rem;}
+  .toc a:hover{text-decoration:underline;}
+  .tn{color:var(--muted);font-size:.78rem;margin-right:.3rem;}
+
+  /* sections */
+  section{margin-bottom:3rem;scroll-margin-top:1rem;}
+  h2{font-size:1.12rem;font-weight:700;color:#fff;border-bottom:1px solid var(--border);padding-bottom:.5rem;margin-bottom:1.3rem;display:flex;align-items:center;gap:.65rem;}
+  .sn{background:var(--orange);color:#fff;font-size:.72rem;font-weight:700;width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;}
+  h3{font-size:1rem;font-weight:600;color:var(--accent2);margin:1.4rem 0 .6rem;}
+  h4{font-size:.88rem;font-weight:600;color:var(--yellow);margin:1rem 0 .4rem;}
+  p{margin-bottom:.8rem;}
+  ul,ol{padding-left:1.5rem;margin-bottom:.8rem;}
+  li{margin:.3rem 0;}
+  strong{color:#fff;}
+
+  /* code */
+  pre{background:var(--code-bg);border:1px solid var(--border);border-radius:8px;padding:1rem 1.2rem;overflow-x:auto;font-family:"SF Mono","Fira Code",Consolas,monospace;font-size:.79rem;line-height:1.65;color:#c9d1d9;margin:.8rem 0;}
+  code{font-family:"SF Mono","Fira Code",Consolas,monospace;background:var(--code-bg);border:1px solid var(--border);border-radius:4px;padding:.1rem .4rem;font-size:.82em;color:var(--accent2);}
+  pre code{background:none;border:none;padding:0;font-size:inherit;color:inherit;border-radius:0;}
+  .k{color:#ff7b72;} .s{color:#a5d6ff;} .c{color:#8b949e;font-style:italic;} .t{color:#ffa657;} .v{color:#7ee787;} .h{color:#d2a8ff;} .n{color:#79c0ff;}
+  .hl{background:rgba(91,127,255,.1);display:block;margin:0 -1.2rem;padding:0 1.2rem;border-left:3px solid var(--accent);}
+
+  /* arch */
+  .arch{background:var(--code-bg);border:1px solid var(--border);border-radius:10px;padding:1.4rem 1.6rem;overflow-x:auto;margin:1rem 0;}
+  .arch pre{background:none;border:none;padding:0;margin:0;font-size:.79rem;}
+
+  /* option comparison */
+  .opt-grid{display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;margin:1rem 0;}
+  @media(max-width:680px){.opt-grid{grid-template-columns:1fr;}}
+  .opt{border:1px solid var(--border);border-radius:12px;overflow:hidden;}
+  .opt-hdr{padding:.9rem 1.2rem;font-weight:700;font-size:.95rem;}
+  .opt-a .opt-hdr{background:rgba(34,211,238,.08);color:var(--cyan);border-bottom:1px solid rgba(34,211,238,.2);}
+  .opt-b .opt-hdr{background:rgba(167,139,250,.08);color:var(--accent2);border-bottom:1px solid rgba(167,139,250,.2);}
+  .opt-a{border-color:rgba(34,211,238,.25);}
+  .opt-b{border-color:rgba(167,139,250,.25);}
+  .opt-body{padding:1rem 1.2rem;font-size:.86rem;}
+  .opt-body ul{margin-bottom:0;}
+
+  /* flow */
+  .flow{background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:1.2rem 1.5rem;margin:1rem 0;}
+  .flow pre{background:none;border:none;padding:0;margin:0;font-size:.8rem;}
+
+  /* file tree */
+  .tree{background:var(--code-bg);border:1px solid var(--border);border-radius:10px;padding:1.2rem 1.5rem;overflow-x:auto;margin:1rem 0;}
+  .tree pre{background:none;border:none;padding:0;margin:0;font-size:.79rem;}
+  .tr-v{color:var(--yellow);font-weight:600;}
+  .tr-c{color:var(--cyan);font-weight:600;}
+  .tr-a{color:var(--green);font-weight:600;}
+  .tr-g{color:var(--accent2);font-weight:600;}
+  .tr-o{color:var(--orange);font-weight:600;}
+  .tr-f{color:#c9d1d9;}
+  .tr-cm{color:#8b949e;font-style:italic;}
+
+  /* table */
+  table{width:100%;border-collapse:collapse;font-size:.86rem;margin:.8rem 0;}
+  th{text-align:left;background:var(--surface2);color:var(--muted);font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;padding:.55rem .9rem;border-bottom:1px solid var(--border);}
+  td{padding:.55rem .9rem;border-bottom:1px solid var(--border);vertical-align:top;}
+  tr:last-child td{border-bottom:none;}
+  tr:nth-child(even) td{background:rgba(255,255,255,.018);}
+
+  /* callouts */
+  .note{border-radius:8px;padding:.85rem 1.1rem;margin:1rem 0;border-left:4px solid;font-size:.9rem;}
+  .note strong{display:block;margin-bottom:.25rem;font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;}
+  .note.info{background:#151e35;border-color:var(--accent);} .note.info strong{color:var(--accent);}
+  .note.tip{background:#0d2218;border-color:var(--green);} .note.tip strong{color:var(--green);}
+  .note.warn{background:#2a1e0a;border-color:var(--yellow);} .note.warn strong{color:var(--yellow);}
+
+  /* steps */
+  .steps{counter-reset:s;display:flex;flex-direction:column;gap:.55rem;margin:1rem 0;}
+  .step{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:.75rem 1rem .75rem 3.2rem;position:relative;font-size:.88rem;counter-increment:s;}
+  .step::before{content:counter(s);position:absolute;left:.9rem;top:50%;transform:translateY(-50%);background:var(--orange);color:#fff;width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:.7rem;font-weight:700;}
+
+  /* comparison table row highlights */
+  .win{color:var(--green);font-weight:600;}
+  .neutral{color:var(--muted);}
+
+  hr{border:none;border-top:1px solid var(--border);margin:2.5rem 0;}
+  footer{text-align:center;color:var(--muted);font-size:.8rem;padding-bottom:2rem;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<!-- HEADER -->
+<div class="hdr">
+  <h1>Enhanced POC — Vault + ESO + Dual Filter Options</h1>
+  <div class="sub">Realistic key governance: mobile-app &amp; teller-app → Vault → ESO → k8s Secret → EnvoyFilter (Lua or WASM)</div>
+  <div class="pills">
+    <span class="pill po">HashiCorp Vault</span>
+    <span class="pill py">External Secrets Operator</span>
+    <span class="pill pc">Option A · Lua</span>
+    <span class="pill pp">Option B · WASM</span>
+    <span class="pill pg">mobile-app · teller-app</span>
+  </div>
+</div>
+
+<!-- TOC -->
+<div class="toc">
+  <div class="toc-lbl">Contents</div>
+  <div class="toc-grid">
+    <div><a href="#scenario"><span class="tn">1</span>Scenario</a></div>
+    <div><a href="#arch"><span class="tn">2</span>Full Architecture</a></div>
+    <div><a href="#vault-eso"><span class="tn">3</span>Vault + ESO Stack</a></div>
+    <div><a href="#key-validator"><span class="tn">4</span>Key Validator Service</a></div>
+    <div><a href="#option-a"><span class="tn">5</span>Option A — Lua Filter</a></div>
+    <div><a href="#option-b"><span class="tn">6</span>Option B — WASM Filter</a></div>
+    <div><a href="#comparison"><span class="tn">7</span>Side-by-Side Comparison</a></div>
+    <div><a href="#files"><span class="tn">8</span>New File Structure</a></div>
+    <div><a href="#runbook"><span class="tn">9</span>How to Run</a></div>
+    <div><a href="#rotation"><span class="tn">10</span>Key Rotation Flow</a></div>
+  </div>
+</div>
+
+<!-- 1 SCENARIO -->
+<section id="scenario">
+  <h2><span class="sn">1</span> Scenario</h2>
+  <p>
+    Two distinct consumer applications call the <strong>payment service</strong> through the Istio distributed gateway.
+    Each has its own API key issued by LeanFlowPro. The gateway validates keys against Vault-synced credentials,
+    identifies the caller, and stamps every passing request with <code>x-consumer-id</code> so backends
+    know who they're serving without re-validating.
+  </p>
+  <table>
+    <thead><tr><th>Consumer</th><th>Namespace</th><th>API Key (POC value)</th><th>Identity stamped</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><strong>Mobile App</strong></td>
+        <td><code>mobile-app</code></td>
+        <td><code>mbl-prod-a1b2c3</code></td>
+        <td><code>x-consumer-id: mobile-app</code></td>
+      </tr>
+      <tr>
+        <td><strong>Teller App</strong></td>
+        <td><code>teller-app</code></td>
+        <td><code>tll-prod-x9y8z7</code></td>
+        <td><code>x-consumer-id: teller-app</code></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="note tip">
+    <strong>x-consumer-id — the key output</strong>
+    After the filter runs, the raw API key is no longer relevant to anything downstream.
+    The backend (payment service) only sees <code>x-consumer-id: mobile-app</code> —
+    a verified, non-secret identity token it can use for logging, rate limiting, or feature flags.
+  </div>
+</section>
+
+<!-- 2 ARCHITECTURE -->
+<section id="arch">
+  <h2><span class="sn">2</span> Full Architecture</h2>
+  <div class="arch">
+<pre>
+  LeanFlowPro (key provisioning approved)
+       │
+       ▼
+  ┌──────────────────────────────────────┐
+  │  HashiCorp Vault  (vault namespace)  │
+  │  secret/gateway/consumers            │
+  │    mobile-app = "mbl-prod-a1b2c3"   │
+  │    teller-app = "tll-prod-x9y8z7"   │
+  └──────────────┬───────────────────────┘
+                 │ ESO ExternalSecret (refreshInterval: 1m)
+                 ▼
+  ┌──────────────────────────────────────┐
+  │  k8s Secret  infra/gateway-consumer-keys │
+  │    mobile-app: base64("mbl-prod-a1b2c3") │
+  │    teller-app: base64("tll-prod-x9y8z7") │
+  └──────────────┬───────────────────────┘
+                 │ mounted as volume
+                 ▼
+  ┌──────────────────────────────────────┐
+  │  key-validator  (infra/key-validator)│   ← Option A only
+  │  reads /etc/consumer-keys/*          │
+  │  reverse map: key_value→consumer     │
+  │  POST /validate  → 200 {"consumer":…}│
+  └──────────────────────────────────────┘
+         ▲  OR  (Option B: keys injected directly)
+         │       WasmPlugin.pluginConfig ← sync-keys.sh patches from Secret
+         │
+  ┌──────────────────────────────────────────────────── infra namespace ───┐
+  │  poc-gateway-istio pod (Envoy gateway mode)                            │
+  │                                                                         │
+  │  OPTION A — Lua EnvoyFilter                                             │
+  │    reads x-api-key → httpCall → key-validator → 200/403                │
+  │    on 200: adds x-consumer-id header                                    │
+  │                                                                         │
+  │  OPTION B — WasmPlugin (proxy-wasm Go)                                  │
+  │    reads x-api-key → in-memory lookup in pluginConfig.consumers        │
+  │    on match: adds x-consumer-id header                                  │
+  │                                                                         │
+  │  HTTPRoute: /api/payments/** → strip prefix → team-payments/backend    │
+  └─────────────────────────────────────────────────────────────────────────┘
+                 │  mTLS (SPIFFE identity)
+                 ▼
+  ┌───────────────────────── team-payments namespace ────────────────────┐
+  │  backend pod (httpbin)                                                │
+  │  Receives: x-consumer-id: mobile-app  (or teller-app)               │
+  │  Does NOT receive the raw x-api-key value                            │
+  └───────────────────────────────────────────────────────────────────────┘
+</pre>
+  </div>
+</section>
+
+<!-- 3 VAULT + ESO -->
+<section id="vault-eso">
+  <h2><span class="sn">3</span> Vault + ESO Stack</h2>
+
+  <h3>Vault (dev mode)</h3>
+  <p>Single pod, in-memory, auto-unsealed. Root token = <code>root</code>. Seeded by a one-time init Job.</p>
+  <pre><span class="c"># What the init-job writes to Vault</span>
+vault kv put secret/gateway/consumers \
+  mobile-app=<span class="s">"mbl-prod-a1b2c3"</span> \
+  teller-app=<span class="s">"tll-prod-x9y8z7"</span>
+
+<span class="c"># Verify</span>
+vault kv get secret/gateway/consumers
+<span class="c"># ====== Data ======</span>
+<span class="c"># Key           Value</span>
+<span class="c"># ---           -----</span>
+<span class="c"># mobile-app    mbl-prod-a1b2c3</span>
+<span class="c"># teller-app    tll-prod-x9y8z7</span></pre>
+
+  <h3>External Secrets Operator — SecretStore</h3>
+  <pre><span class="t">apiVersion</span>: <span class="s">external-secrets.io/v1beta1</span>
+<span class="t">kind</span>: <span class="s">SecretStore</span>
+<span class="t">metadata</span>:
+  <span class="t">name</span>: <span class="s">vault-backend</span>
+  <span class="t">namespace</span>: <span class="s">infra</span>
+<span class="t">spec</span>:
+  <span class="t">provider</span>:
+    <span class="t">vault</span>:
+      <span class="t">server</span>: <span class="s">"http://vault.vault.svc.cluster.local:8200"</span>
+      <span class="t">path</span>: <span class="s">"secret"</span>    <span class="c"># KV v2 mount</span>
+      <span class="t">version</span>: <span class="s">"v2"</span>    <span class="c"># ESO auto-adds /data/ to paths</span>
+      <span class="t">auth</span>:
+        <span class="t">tokenSecretRef</span>:
+          <span class="t">name</span>: <span class="s">vault-token</span>
+          <span class="t">key</span>: <span class="s">token</span>      <span class="c"># POC: root token. Prod: AppRole</span></pre>
+
+  <h3>External Secrets Operator — ExternalSecret</h3>
+  <pre><span class="t">apiVersion</span>: <span class="s">external-secrets.io/v1beta1</span>
+<span class="t">kind</span>: <span class="s">ExternalSecret</span>
+<span class="t">metadata</span>:
+  <span class="t">name</span>: <span class="s">gateway-consumer-keys</span>
+  <span class="t">namespace</span>: <span class="s">infra</span>
+<span class="t">spec</span>:
+  <span class="hl">  <span class="t">refreshInterval</span>: <span class="s">1m</span>   <span class="c"># key rotation window — re-syncs every 60 seconds</span></span>
+  <span class="t">secretStoreRef</span>:
+    <span class="t">name</span>: <span class="s">vault-backend</span>
+  <span class="t">target</span>:
+    <span class="t">name</span>: <span class="s">gateway-consumer-keys</span>
+    <span class="t">creationPolicy</span>: <span class="s">Owner</span>
+  <span class="t">dataFrom</span>:
+    - <span class="t">extract</span>:
+        <span class="hl">        <span class="t">key</span>: <span class="s">gateway/consumers</span>   <span class="c"># → k8s Secret with one field per consumer</span></span></pre>
+
+  <h3>Resulting k8s Secret (what ESO creates)</h3>
+  <pre><span class="c"># infra/gateway-consumer-keys</span>
+<span class="t">data</span>:
+  <span class="t">mobile-app</span>: <span class="s">bWJsLXByb2QtYTFiMmMz</span>   <span class="c"># base64("mbl-prod-a1b2c3")</span>
+  <span class="t">teller-app</span>: <span class="s">dGxsLXByb2QteDF5Mno3</span>   <span class="c"># base64("tll-prod-x9y8z7")</span>
+
+<span class="c"># When mounted as a volume on key-validator pod:</span>
+<span class="c"># /etc/consumer-keys/mobile-app → "mbl-prod-a1b2c3"</span>
+<span class="c"># /etc/consumer-keys/teller-app → "tll-prod-x9y8z7"</span></pre>
+
+  <div class="note warn">
+    <strong>Production auth note</strong>
+    The POC uses Vault's root token for ESO auth. In production, create a dedicated Vault AppRole with a policy scoped to only <code>secret/data/gateway/*</code> read access, or use Vault's Kubernetes auth method (SA token exchange).
+  </div>
+</section>
+
+<!-- 4 KEY VALIDATOR -->
+<section id="key-validator">
+  <h2><span class="sn">4</span> Key Validator Service (shared by Option A)</h2>
+  <p>
+    A lightweight Python HTTP service deployed in the <code>infra</code> namespace.
+    Reads the ESO-synced Secret from a mounted volume and validates API keys on demand.
+    Source code is injected via ConfigMap — no Docker build needed for the POC.
+  </p>
+
+  <h3>Design</h3>
+  <div class="flow">
+<pre>
+Mounted Secret /etc/consumer-keys/
+  mobile-app → "mbl-prod-a1b2c3"
+  teller-app → "tll-prod-x9y8z7"
+
+KeyStore (in-memory, reloaded every 30s)
+  builds reverse map:
+    "mbl-prod-a1b2c3" → "mobile-app"
+    "tll-prod-x9y8z7" → "teller-app"
+
+POST /validate
+  headers: x-api-key: mbl-prod-a1b2c3
+  → 200  {"consumer": "mobile-app"}
+
+POST /validate
+  headers: x-api-key: wrong
+  → 403  {"error": "invalid api key"}
+
+GET /consumers  → ["mobile-app", "teller-app"]   (names only, never key values)
+GET /health     → {"status": "ok", "consumers": 2}
+</pre>
+  </div>
+
+  <h3>Key design decisions in the Python service</h3>
+  <ul>
+    <li><strong>Reverse map:</strong> Secret stores <em>consumer-name → key-value</em>; service inverts it at load time so validation is an O(1) dict lookup.</li>
+    <li><strong>Dotfile skip:</strong> Kubernetes mounts <code>..data</code> and timestamped symlinks alongside real files — the service skips any file starting with <code>.</code>.</li>
+    <li><strong>Periodic reload:</strong> Every 30 seconds the service re-reads the mounted volume, picking up ESO-rotated keys without restart.</li>
+    <li><strong>Key values never logged:</strong> Log lines show only the last 4 characters (<code>key=***2c3</code>).</li>
+  </ul>
+</section>
+
+<!-- 5 OPTION A -->
+<section id="option-a">
+  <h2><span class="sn">5</span> Option A — Lua EnvoyFilter + Key Validator</h2>
+
+  <div class="flow">
+<pre>
+[Client: x-api-key: mbl-prod-a1b2c3]
+    │
+    ▼
+[gateway Envoy — Lua filter runs]
+    │
+    ├─ key missing?  → 401  (no upstream call)
+    │
+    └─ httpCall to key-validator.infra.svc.cluster.local:8080
+           │
+           ├─ POST /validate  x-api-key: mbl-prod-a1b2c3
+           │
+           ├─ key-validator reads /etc/consumer-keys/ (ESO-mounted Secret)
+           │
+           ├─ 200 {"consumer":"mobile-app"}  → Lua adds x-consumer-id: mobile-app
+           │
+           └─ 403 {"error":"invalid api key"} → Lua returns 401 to client
+    │
+    ▼
+[HTTPRoute → backend receives x-consumer-id: mobile-app]
+</pre>
+  </div>
+
+  <h3>Lua filter (option-a-lua/envoyfilter.yaml) — core logic</h3>
+  <pre><span class="k">local</span> VALIDATOR_CLUSTER   = <span class="s">"outbound|8080||key-validator.infra.svc.cluster.local"</span>
+<span class="k">local</span> VALIDATOR_AUTHORITY = <span class="s">"key-validator.infra.svc.cluster.local"</span>
+<span class="k">local</span> TIMEOUT_MS          = <span class="n">5000</span>
+
+<span class="k">function</span> <span class="h">envoy_on_request</span>(request_handle)
+  <span class="k">local</span> key = request_handle:<span class="h">headers</span>():<span class="h">get</span>(<span class="s">"x-api-key"</span>)
+
+  <span class="c">-- fast-fail: no upstream call for missing key</span>
+  <span class="k">if not</span> key <span class="k">or</span> key == <span class="s">""</span> <span class="k">then</span>
+    request_handle:<span class="h">respond</span>({[<span class="s">":status"</span>]=<span class="s">"401"</span>},
+      <span class="s">'{"error":"missing x-api-key header"}'</span>)
+    <span class="k">return</span>
+  <span class="k">end</span>
+
+  <span class="c">-- call key-validator (sync, timeout 5s)</span>
+  <span class="k">local</span> ok, resp_headers, resp_body = <span class="h">pcall</span>(<span class="k">function</span>()
+    <span class="k">return</span> request_handle:<span class="h">httpCall</span>(
+      VALIDATOR_CLUSTER,
+      { [<span class="s">":method"</span>]    = <span class="s">"POST"</span>,
+        [<span class="s">":path"</span>]      = <span class="s">"/validate"</span>,
+        [<span class="s">":authority"</span>] = VALIDATOR_AUTHORITY,
+        [<span class="s">"x-api-key"</span>]  = key,
+        [<span class="s">"content-length"</span>] = <span class="s">"0"</span> },
+      <span class="s">""</span>, TIMEOUT_MS)
+  <span class="k">end</span>)
+
+  <span class="k">if not</span> ok <span class="k">then</span>                         <span class="c">-- validator unreachable</span>
+    request_handle:<span class="h">respond</span>({[<span class="s">":status"</span>]=<span class="s">"503"</span>},
+      <span class="s">'{"error":"key validation service unavailable"}'</span>)
+    <span class="k">return</span>
+  <span class="k">end</span>
+
+  <span class="k">if</span> resp_headers[<span class="s">":status"</span>] ~= <span class="s">"200"</span> <span class="k">then</span>  <span class="c">-- key rejected</span>
+    request_handle:<span class="h">respond</span>({[<span class="s">":status"</span>]=<span class="s">"401"</span>},
+      <span class="s">'{"error":"invalid api key"}'</span>)
+    <span class="k">return</span>
+  <span class="k">end</span>
+
+  <span class="c">-- stamp consumer identity — backend never sees the raw key</span>
+  <span class="k">local</span> consumer = resp_body:<span class="h">match</span>(<span class="s">'"consumer"%s*:%s*"([^"]+)"'</span>)
+  <span class="k">if</span> consumer <span class="k">then</span>
+    request_handle:<span class="h">headers</span>():<span class="h">replace</span>(<span class="s">"x-consumer-id"</span>, consumer)
+  <span class="k">end</span>
+<span class="k">end</span></pre>
+
+  <h3>Sidecar resource (required for Lua httpCall)</h3>
+  <p>Expands the gateway pod's outbound cluster visibility to include the key-validator service:</p>
+  <pre><span class="t">apiVersion</span>: <span class="s">networking.istio.io/v1beta1</span>
+<span class="t">kind</span>: <span class="s">Sidecar</span>
+<span class="t">metadata</span>:
+  <span class="t">name</span>: <span class="s">poc-gateway-egress</span>
+  <span class="t">namespace</span>: <span class="s">infra</span>
+<span class="t">spec</span>:
+  <span class="t">workloadSelector</span>:
+    <span class="t">labels</span>:
+      <span class="t">gateway.networking.k8s.io/gateway-name</span>: <span class="s">poc-gateway</span>
+  <span class="t">egress</span>:
+    - <span class="t">hosts</span>:
+        - <span class="s">"infra/key-validator.infra.svc.cluster.local"</span>
+        - <span class="s">"team-payments/*"</span></pre>
+</section>
+
+<!-- 6 OPTION B -->
+<section id="option-b">
+  <h2><span class="sn">6</span> Option B — WASM Filter (proxy-wasm Go)</h2>
+
+  <div class="flow">
+<pre>
+[Client: x-api-key: mbl-prod-a1b2c3]
+    │
+    ▼
+[gateway Envoy — WASM plugin runs]
+    │
+    ├─ OnPluginStart: reads pluginConfig.consumers (injected by Istio at load time)
+    │   consumers = {"mbl-prod-a1b2c3": "mobile-app", "tll-prod-x9y8z7": "teller-app"}
+    │
+    ├─ OnHttpRequestHeaders (per request):
+    │   read x-api-key → O(1) map lookup — zero network call
+    │
+    ├─ missing/invalid → 401  (pure in-memory, ~nanoseconds)
+    │
+    └─ valid → ReplaceHttpRequestHeader("x-consumer-id", "mobile-app")
+    │
+    ▼
+[HTTPRoute → backend receives x-consumer-id: mobile-app]
+
+Key rotation path:
+  ESO refreshes Secret → sync-keys.sh reads Secret →
+  kubectl patch WasmPlugin.spec.pluginConfig →
+  Istio hot-reloads WASM module on gateway pod
+</pre>
+  </div>
+
+  <h3>Go source — OnPluginStart (loads config) + OnHttpRequestHeaders (validates)</h3>
+  <pre><span class="k">func</span> (p *pluginContext) <span class="h">OnPluginStart</span>(configSize <span class="n">int</span>) types.OnPluginStartStatus {
+  raw, _ := proxywasm.<span class="h">GetPluginConfiguration</span>()
+
+  <span class="k">var</span> cfg pluginConfig
+  json.<span class="h">Unmarshal</span>(raw, &cfg)
+
+  p.consumers = cfg.Consumers   <span class="c">// {"mbl-prod-a1b2c3": "mobile-app", ...}</span>
+  proxywasm.<span class="h">LogInfof</span>(<span class="s">"apikey-wasm: loaded %d consumer key(s)"</span>, len(p.consumers))
+  <span class="k">return</span> types.OnPluginStartStatusOK
+}
+
+<span class="k">func</span> (h *httpContext) <span class="h">OnHttpRequestHeaders</span>(_ <span class="n">int</span>, _ <span class="n">bool</span>) types.Action {
+  key, err := proxywasm.<span class="h">GetHttpRequestHeader</span>(<span class="s">"x-api-key"</span>)
+  <span class="k">if</span> err != <span class="k">nil</span> || key == <span class="s">""</span> {
+    _ = proxywasm.<span class="h">SendHttpResponse</span>(<span class="n">401</span>, <span class="k">nil</span>,
+      []<span class="k">byte</span>(<span class="s">`{"error":"missing x-api-key header"}`</span>), -<span class="n">1</span>)
+    <span class="k">return</span> types.ActionPause
+  }
+
+  consumer, ok := h.consumers[key]         <span class="c">// in-memory map lookup</span>
+  <span class="k">if</span> !ok {
+    _ = proxywasm.<span class="h">SendHttpResponse</span>(<span class="n">401</span>, <span class="k">nil</span>,
+      []<span class="k">byte</span>(<span class="s">`{"error":"invalid api key"}`</span>), -<span class="n">1</span>)
+    <span class="k">return</span> types.ActionPause
+  }
+
+  proxywasm.<span class="h">ReplaceHttpRequestHeader</span>(<span class="s">"x-consumer-id"</span>, consumer)
+  <span class="k">return</span> types.ActionContinue
+}</pre>
+
+  <h3>WasmPlugin resource</h3>
+  <pre><span class="t">apiVersion</span>: <span class="s">extensions.istio.io/v1alpha1</span>
+<span class="t">kind</span>: <span class="s">WasmPlugin</span>
+<span class="t">metadata</span>: { <span class="t">name</span>: <span class="s">apikey-validation-wasm</span>, <span class="t">namespace</span>: <span class="s">infra</span> }
+<span class="t">spec</span>:
+  <span class="t">selector</span>:
+    <span class="t">matchLabels</span>:
+      <span class="t">gateway.networking.k8s.io/gateway-name</span>: <span class="s">poc-gateway</span>
+  <span class="t">url</span>: <span class="s">http://wasm-server.infra.svc.cluster.local/apikey-validator.wasm</span>
+  <span class="t">phase</span>: <span class="s">AUTHN</span>
+  <span class="hl">  <span class="t">pluginConfig</span>:
+    <span class="t">consumers</span>:
+      <span class="s">"mbl-prod-a1b2c3"</span>: <span class="s">"mobile-app"</span>    <span class="c"># managed by sync-keys.sh</span>
+      <span class="s">"tll-prod-x9y8z7"</span>: <span class="s">"teller-app"</span></span></pre>
+
+  <h3>Build + deploy flow</h3>
+  <div class="steps">
+    <div class="step">Install <strong>tinygo</strong> locally or via Docker: <code>brew install tinygo</code></div>
+    <div class="step">Build WASM image + load into kind: <code>./api-governance/option-b-wasm/build.sh</code></div>
+    <div class="step">Deploy wasm-server: <code>kubectl apply -f api-governance/option-b-wasm/wasm-server.yaml</code></div>
+    <div class="step">Apply WasmPlugin: <code>kubectl apply -f api-governance/option-b-wasm/wasmplugin.yaml</code></div>
+    <div class="step">Sync keys from Secret: <code>./api-governance/option-b-wasm/sync-keys.sh</code></div>
+  </div>
+</section>
+
+<!-- 7 COMPARISON -->
+<section id="comparison">
+  <h2><span class="sn">7</span> Side-by-Side Comparison</h2>
+
+  <div class="opt-grid">
+    <div class="opt opt-a">
+      <div class="opt-hdr">Option A — Lua + Key Validator Service</div>
+      <div class="opt-body">
+        <ul>
+          <li>Keys live in k8s Secret — <strong>never in Envoy config</strong></li>
+          <li>Key rotation = ESO refreshes Secret → validator picks up in ≤30s, <strong>zero Envoy involvement</strong></li>
+          <li>Validator is independently deployable, scalable, testable</li>
+          <li>Can add caching, expiry checks, audit logs in the validator</li>
+          <li>One extra network hop per request (~0.5–2ms in-cluster)</li>
+          <li>If validator is down → 503 (circuit-break behaviour)</li>
+          <li>Lua is built into Envoy — no build toolchain</li>
+        </ul>
+      </div>
+    </div>
+    <div class="opt opt-b">
+      <div class="opt-hdr">Option B — WASM (proxy-wasm Go)</div>
+      <div class="opt-body">
+        <ul>
+          <li>In-memory lookup — <strong>zero network call per request</strong>, ~nanoseconds</li>
+          <li>Key rotation = patch WasmPlugin.pluginConfig → Istio hot-reloads WASM (~seconds)</li>
+          <li>Strongly typed Go code — unit-testable without running Envoy</li>
+          <li>Keys in pluginConfig — visible in k8s API (use RBAC to restrict)</li>
+          <li>Requires tinygo build + image push to deploy</li>
+          <li>WasmPlugin is an Istio first-class resource (no EnvoyFilter surgery)</li>
+          <li>Upgrade path for complex logic without Envoy restart</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <table>
+    <thead><tr><th>Dimension</th><th>Option A — Lua</th><th>Option B — WASM</th></tr></thead>
+    <tbody>
+      <tr><td>Validation latency</td><td class="neutral">+0.5–2ms (network call)</td><td class="win">~0ns (in-memory)</td></tr>
+      <tr><td>Key storage</td><td class="win">k8s Secret only, never in Envoy</td><td class="neutral">WasmPlugin.spec (k8s API)</td></tr>
+      <tr><td>Key rotation speed</td><td class="win">≤30s (validator reload, no Envoy change)</td><td class="neutral">seconds (WasmPlugin patch + hot-reload)</td></tr>
+      <tr><td>Validator availability</td><td class="neutral">Service must be up (add replicas)</td><td class="win">No external service dependency</td></tr>
+      <tr><td>Build complexity</td><td class="win">None (Lua built-in)</td><td class="neutral">Requires tinygo + Docker</td></tr>
+      <tr><td>Code quality</td><td class="neutral">Lua strings / regex</td><td class="win">Typed Go, unit-testable</td></tr>
+      <tr><td>LeanFlowPro wiring</td><td class="win">Just update the Secret</td><td class="neutral">Secret + patch WasmPlugin</td></tr>
+      <tr><td>Recommended for</td><td>High rotation frequency, audit trail, existing service infra</td><td>High throughput, latency-sensitive, complex validation logic</td></tr>
+    </tbody>
+  </table>
+
+  <div class="note info">
+    <strong>Recommendation</strong>
+    Start with <strong>Option A (Lua)</strong> — simpler to operate, key rotation is fully automated via ESO with no Envoy changes.
+    Migrate to <strong>Option B (WASM)</strong> if latency benchmarks show the extra hop is a problem, or when validation logic grows beyond what Lua can cleanly express.
+  </div>
+</section>
+
+<!-- 8 FILES -->
+<section id="files">
+  <h2><span class="sn">8</span> New File Structure (28 files added)</h2>
+  <div class="tree">
+<pre><span style="color:#fff;font-weight:700;">istio-gw/</span>  (additions only)
+│
+├── <span class="tr-o">hack/</span>
+│   └── <span class="tr-f">setup-vault-eso.sh</span>          <span class="tr-cm"># installs ESO, Vault, key-validator, consumer pods</span>
+│
+├── <span class="tr-a">consumers/</span>                          <span class="tr-cm"># simulate the two calling applications</span>
+│   ├── <span class="tr-a">mobile-app/</span>
+│   │   ├── <span class="tr-f">namespace.yaml</span>
+│   │   ├── <span class="tr-f">credentials.yaml</span>            <span class="tr-cm"># POC static secret — prod: LeanFlowPro</span>
+│   │   └── <span class="tr-f">client.yaml</span>                 <span class="tr-cm"># curl pod with API_KEY from secret</span>
+│   └── <span class="tr-a">teller-app/</span>
+│       ├── <span class="tr-f">namespace.yaml</span>
+│       ├── <span class="tr-f">credentials.yaml</span>
+│       └── <span class="tr-f">client.yaml</span>
+│
+├── <span class="tr-v">vault/</span>                               <span class="tr-cm"># Vault + ESO infrastructure</span>
+│   ├── <span class="tr-v">vault/</span>
+│   │   ├── <span class="tr-f">namespace.yaml</span>
+│   │   ├── <span class="tr-f">deployment.yaml</span>             <span class="tr-cm"># Vault dev mode</span>
+│   │   ├── <span class="tr-f">service.yaml</span>
+│   │   └── <span class="tr-f">init-job.yaml</span>               <span class="tr-cm"># seeds mobile-app + teller-app keys</span>
+│   └── <span class="tr-v">eso/</span>
+│       ├── <span class="tr-f">secretstore.yaml</span>            <span class="tr-cm"># ESO SecretStore → Vault</span>
+│       └── <span class="tr-f">externalsecret.yaml</span>         <span class="tr-cm"># syncs to infra/gateway-consumer-keys</span>
+│
+└── <span class="tr-g">api-governance/</span>
+    ├── <span class="tr-g">key-validator/</span>                   <span class="tr-cm"># shared by Option A</span>
+    │   ├── <span class="tr-f">configmap.yaml</span>              <span class="tr-cm"># Python server source (no Docker needed)</span>
+    │   ├── <span class="tr-f">deployment.yaml</span>             <span class="tr-cm"># mounts ESO-synced Secret as volume</span>
+    │   └── <span class="tr-f">service.yaml</span>
+    │
+    ├── <span class="tr-c">option-a-lua/</span>
+    │   ├── <span class="tr-f">sidecar.yaml</span>                <span class="tr-cm"># expands gateway egress to include validator</span>
+    │   └── <span class="tr-f">envoyfilter.yaml</span>            <span class="tr-cm"># Lua → httpCall → validator → x-consumer-id</span>
+    │
+    └── <span class="tr-g">option-b-wasm/</span>
+        ├── <span class="tr-f">src/main.go</span>                 <span class="tr-cm"># proxy-wasm Go filter</span>
+        ├── <span class="tr-f">src/go.mod</span>
+        ├── <span class="tr-f">Dockerfile</span>                  <span class="tr-cm"># tinygo build → nginx server</span>
+        ├── <span class="tr-f">build.sh</span>                    <span class="tr-cm"># docker build + kind load</span>
+        ├── <span class="tr-f">sync-keys.sh</span>                <span class="tr-cm"># reads Secret → patches WasmPlugin config</span>
+        ├── <span class="tr-f">wasm-server.yaml</span>            <span class="tr-cm"># nginx serving the .wasm binary</span>
+        └── <span class="tr-f">wasmplugin.yaml</span>             <span class="tr-cm"># WasmPlugin with pluginConfig consumers</span></pre>
+  </div>
+</section>
+
+<!-- 9 RUNBOOK -->
+<section id="runbook">
+  <h2><span class="sn">9</span> How to Run</h2>
+
+  <h3>Prerequisites</h3>
+  <ul>
+    <li>POC base cluster already running (<code>./hack/setup.sh</code> done)</li>
+    <li><code>helm</code> installed (for ESO)</li>
+    <li><strong>Option B only:</strong> <code>tinygo</code> + <code>docker</code> for WASM build</li>
+  </ul>
+
+  <h3>Step 1 — Vault + ESO + key-validator (both options)</h3>
+  <pre>./hack/setup-vault-eso.sh</pre>
+
+  <h3>Step 2 — Activate your chosen filter option</h3>
+  <pre><span class="c"># Remove the original inline filter first</span>
+kubectl delete envoyfilter apikey-validation -n infra --ignore-not-found
+
+<span class="c">──────────────── Option A (Lua) ──────────────────────────────────────────</span>
+kubectl apply -f api-governance/option-a-lua/sidecar.yaml
+kubectl apply -f api-governance/option-a-lua/envoyfilter.yaml
+
+<span class="c">──────────────── Option B (WASM) ─────────────────────────────────────────</span>
+cd api-governance/option-b-wasm
+./build.sh                   <span class="c"># builds WASM image + loads into kind</span>
+cd -
+kubectl apply -f api-governance/option-b-wasm/wasm-server.yaml
+kubectl apply -f api-governance/option-b-wasm/wasmplugin.yaml
+./api-governance/option-b-wasm/sync-keys.sh   <span class="c"># patches pluginConfig from Secret</span></pre>
+
+  <h3>Step 3 — Test</h3>
+  <pre><span class="c"># Port-forward in separate terminal</span>
+kubectl port-forward -n infra svc/poc-gateway-istio 8080:80
+
+<span class="c"># Mobile app — valid key → 200, x-consumer-id: mobile-app in response headers</span>
+curl -i -H <span class="s">"x-api-key: mbl-prod-a1b2c3"</span> http://localhost:8080/api/payments/get
+
+<span class="c"># Teller app — valid key → 200, x-consumer-id: teller-app</span>
+curl -i -H <span class="s">"x-api-key: tll-prod-x9y8z7"</span> http://localhost:8080/api/payments/get
+
+<span class="c"># Unknown app — 401</span>
+curl -i -H <span class="s">"x-api-key: unknown-key-000"</span> http://localhost:8080/api/payments/get
+
+<span class="c"># From inside mobile-app pod (proves end-to-end in-cluster)</span>
+MPOD=$(kubectl get pod -n mobile-app -l app=mobile-client -o jsonpath='{.items[0].metadata.name}')
+kubectl exec -n mobile-app $MPOD -- \
+  curl -s -H "x-api-key: mbl-prod-a1b2c3" \
+  http://poc-gateway-istio.infra.svc.cluster.local/api/payments/get | \
+  python3 -m json.tool | grep -i consumer</pre>
+</section>
+
+<!-- 10 ROTATION -->
+<section id="rotation">
+  <h2><span class="sn">10</span> Key Rotation Flow</h2>
+  <p>How a key is rotated end-to-end from Vault to the active filter:</p>
+
+  <h3>Option A — rotation is automatic</h3>
+  <div class="flow">
+<pre>
+LeanFlowPro rotates key in Vault
+  vault kv patch secret/gateway/consumers mobile-app="mbl-prod-newkey99"
+
+ESO detects change within refreshInterval (1m) → updates k8s Secret
+
+key-validator reloads /etc/consumer-keys/ within 30s (RELOAD_INTERVAL)
+
+No EnvoyFilter changes needed.
+Old key invalid immediately after validator reload.
+New key valid from next reload cycle.
+Total rotation window: ≤ 1m (ESO) + 30s (validator) = ~90s max
+</pre>
+  </div>
+
+  <h3>Option B — one extra step</h3>
+  <div class="flow">
+<pre>
+LeanFlowPro rotates key in Vault
+  vault kv patch secret/gateway/consumers mobile-app="mbl-prod-newkey99"
+
+ESO detects change → updates k8s Secret  (within 1m)
+
+sync-keys.sh (or key-sync controller) reads Secret → patches WasmPlugin
+
+Istio detects WasmPlugin change → hot-reloads WASM module on gateway pod
+
+Total rotation window: ≤ 1m (ESO) + seconds (patch + hot-reload)
+Old key invalid from next request after reload.
+</pre>
+  </div>
+
+  <div class="note tip">
+    <strong>Production hardening for both options</strong>
+    For graceful rotation (no downtime), support two active keys simultaneously during the transition window:
+    add the new key to Vault while keeping the old one, then remove the old key after the rotation window closes.
+    The current implementation handles this naturally — the consumer map supports any number of entries per consumer.
+  </div>
+</section>
+
+<hr>
+<footer>Enhanced POC · 2026-05-30 · 28 new files · Vault + ESO + Lua/WASM dual option</footer>
+</div>
+</body>
+</html>

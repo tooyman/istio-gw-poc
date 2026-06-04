@@ -1,0 +1,85 @@
+# Realm import for the `internal` trust realm.
+#
+# Two service clients, each using the OAuth2 client-credentials grant (no users,
+# no browser flow — pure machine-to-machine):
+#   • app-c  (secret: app-c-secret)
+#   • app-d  (secret: app-d-secret)
+#
+# Each client carries a "Client ID" protocol mapper that stamps a `client_id`
+# claim into the access token. The gateway's Lua filter reads that claim to
+# derive `sourcesystem` (falling back to `azp`/`sub` which Keycloak always sets).
+#
+# Mint a token (in-cluster), e.g.:
+#   curl -s -X POST \
+#     http://keycloak.idp.svc.cluster.local:8080/realms/internal/protocol/openid-connect/token \
+#     -d grant_type=client_credentials -d client_id=app-c -d client_secret=app-c-secret \
+#     | jq -r .access_token
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: keycloak-realm
+  namespace: idp
+data:
+  internal-realm.json: |
+    {
+      "realm": "internal",
+      "enabled": true,
+      "accessTokenLifespan": 300,
+      "sslRequired": "none",
+      "clients": [
+        {
+          "clientId": "app-c",
+          "enabled": true,
+          "protocol": "openid-connect",
+          "publicClient": false,
+          "bearerOnly": false,
+          "standardFlowEnabled": false,
+          "directAccessGrantsEnabled": false,
+          "serviceAccountsEnabled": true,
+          "secret": "app-c-secret",
+          "attributes": { "access.token.lifespan": "300" },
+          "protocolMappers": [
+            {
+              "name": "client-id",
+              "protocol": "openid-connect",
+              "protocolMapper": "oidc-usersessionmodel-note-mapper",
+              "consentRequired": false,
+              "config": {
+                "user.session.note": "clientId",
+                "claim.name": "client_id",
+                "jsonType.label": "String",
+                "id.token.claim": "true",
+                "access.token.claim": "true"
+              }
+            }
+          ]
+        },
+        {
+          "clientId": "app-d",
+          "enabled": true,
+          "protocol": "openid-connect",
+          "publicClient": false,
+          "bearerOnly": false,
+          "standardFlowEnabled": false,
+          "directAccessGrantsEnabled": false,
+          "serviceAccountsEnabled": true,
+          "secret": "app-d-secret",
+          "attributes": { "access.token.lifespan": "300" },
+          "protocolMappers": [
+            {
+              "name": "client-id",
+              "protocol": "openid-connect",
+              "protocolMapper": "oidc-usersessionmodel-note-mapper",
+              "consentRequired": false,
+              "config": {
+                "user.session.note": "clientId",
+                "claim.name": "client_id",
+                "jsonType.label": "String",
+                "id.token.claim": "true",
+                "access.token.claim": "true"
+              }
+            }
+          ]
+        }
+      ]
+    }

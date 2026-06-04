@@ -1,0 +1,29 @@
+# Simulates the mobile application backend.
+# In production this would be a real app; here it's a curl pod for interactive testing.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mobile-client
+  namespace: mobile-app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mobile-client
+  template:
+    metadata:
+      labels:
+        app: mobile-client
+    spec:
+      containers:
+        - name: curl
+          image: curlimages/curl:8.7.1
+          command: ["sleep", "infinity"]
+          env:
+            - name: GW_URL
+              value: "http://poc-gateway-istio.infra.svc.cluster.local"
+            - name: API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: mobile-app-credentials
+                  key: api-key

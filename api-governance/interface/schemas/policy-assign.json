@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://leanflowpro.internal/schemas/policy-assign/v1",
+  "title": "PolicyAssignRequest",
+  "description": "Payload LeanFlowPro submits after a policy assignment is approved. The distributed gateway side renders this into an AuthorizationPolicy (or rate-limit EnvoyFilter) CRD and applies it via GitOps.",
+  "type": "object",
+  "required": ["policyId", "type", "consumer", "targetNamespace"],
+  "properties": {
+    "policyId": {
+      "type": "string",
+      "description": "Unique policy identifier. Used as the AuthorizationPolicy name suffix.",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$"
+    },
+    "type": {
+      "type": "string",
+      "enum": ["rate-limit", "allow-source", "deny-source"],
+      "description": "Policy class. Determines which template in interface/templates/ is rendered."
+    },
+    "consumer": {
+      "type": "string",
+      "description": "Consumer team or service that the policy applies to."
+    },
+    "targetService": {
+      "type": "string",
+      "description": "Short service name (e.g. backend-svc) or FQDN of the protected service."
+    },
+    "targetNamespace": {
+      "type": "string",
+      "description": "Namespace where the AuthorizationPolicy is created (the backend's namespace)."
+    },
+    "targetCluster": {
+      "type": "string",
+      "description": "Kubernetes cluster name."
+    },
+    "parameters": {
+      "type": "object",
+      "description": "Policy-type specific configuration fields.",
+      "examples": [
+        { "requestsPerMinute": 100 },
+        { "sourcePrincipal": "cluster.local/ns/team-erp/sa/erp-service" }
+      ]
+    }
+  },
+  "additionalProperties": false
+}

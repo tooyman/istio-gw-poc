@@ -1,0 +1,67 @@
+# k6 benchmark Job — runs the k6 script inside the cluster.
+# Applied by run-benchmark.sh once per scenario with different SCENARIO env var.
+#
+# Results are written to /results/ (a hostPath volume on the kind node)
+# and also printed to pod logs for run-benchmark.sh to capture.
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: k6-script
+  namespace: infra
+data:
+  script.js: |
+    # Placeholder — run-benchmark.sh updates this ConfigMap from benchmark/k6-script.js
+    # before creating each Job.
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: k6-benchmark
+  namespace: infra
+---
+# Job template — run-benchmark.sh creates this with SCENARIO set per run
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: k6-benchmark
+  namespace: infra
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      serviceAccountName: k6-benchmark
+      restartPolicy: Never
+      containers:
+        - name: k6
+          image: grafana/k6:0.52.0
+          args:
+            - run
+            - --out
+            - json=/tmp/k6-raw.json
+            - /scripts/script.js
+          env:
+            - name: SCENARIO
+              value: "0"     # overridden by run-benchmark.sh per scenario
+            - name: GW_URL
+              value: "http://poc-gateway-istio.infra.svc.cluster.local"
+            - name: VALID_KEY
+              value: "mbl-prod-a1b2c3"
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+            - name: results
+              mountPath: /results
+          resources:
+            requests:
+              cpu: 200m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+      volumes:
+        - name: scripts
+          configMap:
+            name: k6-script
+        - name: results
+          emptyDir: {}

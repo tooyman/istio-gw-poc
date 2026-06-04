@@ -1,0 +1,19 @@
+# Sidecar resource — expands the gateway pod's outbound cluster visibility
+# to include the key-validator service.
+#
+# By default, Istio gateway pods (auto-deployed by Gateway API) may only have
+# cluster config for services referenced by their HTTPRoutes. This Sidecar
+# resource explicitly adds key-validator so that Lua httpCall() can reach it.
+apiVersion: networking.istio.io/v1beta1
+kind: Sidecar
+metadata:
+  name: poc-gateway-egress
+  namespace: infra
+spec:
+  workloadSelector:
+    labels:
+      gateway.networking.k8s.io/gateway-name: poc-gateway
+  egress:
+    - hosts:
+        - "infra/key-validator.infra.svc.cluster.local"
+        - "team-payments/*"

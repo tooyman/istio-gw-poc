@@ -1,0 +1,43 @@
+# Cluster = trust zone — NetworkPolicy replaces per-workload AuthorizationPolicy.
+# ─────────────────────────────────────────────────────────────────────────────
+# Without sidecars there is no Istio AuthorizationPolicy enforcing who may reach
+# the backend pod. NetworkPolicy provides the equivalent network-layer guardrail:
+# only the gateway (and same-namespace peers) may reach the backend; everything
+# else is denied. This matches "no hard per-hop encryption mandate" — we gate by
+# network identity, and carry caller identity in the forwarded JWT/sourcesystem.
+#
+# Requires a NetworkPolicy-capable CNI (Calico/Cilium). kind's default kindnet
+# does NOT enforce NetworkPolicy — install Calico, or treat this as the
+# production-cluster artifact and rely on PERMISSIVE mTLS + gateway auth locally.
+---
+# 1. Default deny all ingress in team-payments (zero-trust baseline).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: team-payments
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+---
+# 2. Allow the micro-gateway (infra namespace) to reach the backend.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-gateway-to-backend
+  namespace: team-payments
+spec:
+  podSelector:
+    matchLabels:
+      app: backend
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: infra
+      ports:
+        - protocol: TCP
+          port: 8080

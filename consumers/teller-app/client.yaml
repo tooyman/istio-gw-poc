@@ -1,0 +1,28 @@
+# Simulates the teller application.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: teller-client
+  namespace: teller-app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: teller-client
+  template:
+    metadata:
+      labels:
+        app: teller-client
+    spec:
+      containers:
+        - name: curl
+          image: curlimages/curl:8.7.1
+          command: ["sleep", "infinity"]
+          env:
+            - name: GW_URL
+              value: "http://poc-gateway-istio.infra.svc.cluster.local"
+            - name: API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: teller-app-credentials
+                  key: api-key

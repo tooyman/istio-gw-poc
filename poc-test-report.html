@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Istio Distributed Gateway — POC Test Report</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d27;
+    --surface2: #22263a;
+    --border: #2e3352;
+    --accent: #5b7fff;
+    --accent2: #a78bfa;
+    --green: #34d399;
+    --yellow: #fbbf24;
+    --red: #f87171;
+    --cyan: #22d3ee;
+    --orange: #fb923c;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --code-bg: #0d1117;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 15px; line-height: 1.75; padding: 2rem 1rem;
+  }
+  .wrap { max-width: 1000px; margin: 0 auto; }
+
+  /* header */
+  .hdr {
+    background: linear-gradient(135deg, #14172200, #1e234066);
+    border: 1px solid var(--border); border-left: 5px solid var(--green);
+    border-radius: 0 12px 12px 0; padding: 1.8rem 2rem; margin-bottom: 2.5rem;
+  }
+  .hdr h1 { font-size: 1.75rem; font-weight: 700; color: #fff; }
+  .hdr .sub { color: var(--muted); margin-top: .4rem; font-size: .95rem; }
+  .meta { margin-top: 1rem; display: flex; flex-wrap: wrap; gap: .6rem; font-size: .82rem; }
+  .meta-item { background: var(--surface2); border: 1px solid var(--border); border-radius: 6px; padding: .2rem .7rem; color: var(--muted); }
+  .meta-item strong { color: var(--text); }
+  .verdict {
+    margin-top: 1.2rem; display: inline-flex; align-items: center; gap: .5rem;
+    background: rgba(52,211,153,.12); border: 1px solid var(--green);
+    color: var(--green); font-weight: 700; font-size: .9rem;
+    padding: .4rem 1rem; border-radius: 6px;
+  }
+
+  /* toc */
+  .toc { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 1.1rem 1.5rem; margin-bottom: 2.5rem; }
+  .toc-lbl { font-size: .73rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: .6rem; }
+  .toc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .15rem 2rem; }
+  @media(max-width:560px){ .toc-grid { grid-template-columns: 1fr; } }
+  .toc a { color: var(--accent); text-decoration: none; font-size: .9rem; }
+  .toc a:hover { text-decoration: underline; }
+  .tn { color: var(--muted); font-size: .78rem; margin-right: .3rem; }
+
+  /* sections */
+  section { margin-bottom: 3rem; scroll-margin-top: 1rem; }
+  h2 {
+    font-size: 1.12rem; font-weight: 700; color: #fff;
+    border-bottom: 1px solid var(--border); padding-bottom: .5rem; margin-bottom: 1.3rem;
+    display: flex; align-items: center; gap: .65rem;
+  }
+  .sn {
+    background: var(--accent); color: #fff; font-size: .72rem; font-weight: 700;
+    width: 22px; height: 22px; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  h3 { font-size: 1rem; font-weight: 600; color: var(--accent2); margin: 1.4rem 0 .6rem; }
+  p  { margin-bottom: .8rem; }
+  ul, ol { padding-left: 1.5rem; margin-bottom: .8rem; }
+  li { margin: .3rem 0; }
+  strong { color: #fff; }
+
+  /* code */
+  pre {
+    background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px;
+    padding: 1rem 1.2rem; overflow-x: auto;
+    font-family: "SF Mono","Fira Code",Consolas,monospace;
+    font-size: .79rem; line-height: 1.65; color: #c9d1d9; margin: .8rem 0;
+  }
+  code {
+    font-family: "SF Mono","Fira Code",Consolas,monospace;
+    background: var(--code-bg); border: 1px solid var(--border); border-radius: 4px;
+    padding: .1rem .4rem; font-size: .82em; color: var(--accent2);
+  }
+  pre code { background: none; border: none; padding: 0; font-size: inherit; color: inherit; border-radius: 0; }
+  .c  { color: #8b949e; font-style: italic; }
+  .t  { color: #ffa657; }
+  .s  { color: #a5d6ff; }
+  .k  { color: #ff7b72; }
+  .v  { color: #7ee787; }
+  .h  { color: #d2a8ff; }
+  .hl { background: rgba(91,127,255,.1); display: block; margin: 0 -1.2rem; padding: 0 1.2rem; border-left: 3px solid var(--accent); }
+
+  /* goal summary cards */
+  .goals { display: grid; grid-template-columns: repeat(3,1fr); gap: 1rem; margin: 1rem 0; }
+  @media(max-width:640px){ .goals { grid-template-columns: 1fr; } }
+  .goal {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    padding: 1.1rem 1.2rem; position: relative; overflow: hidden;
+  }
+  .goal::before {
+    content: attr(data-n);
+    position: absolute; top: -10px; right: 6px;
+    font-size: 5.5rem; font-weight: 900; color: var(--surface2); line-height: 1;
+    pointer-events: none; user-select: none;
+  }
+  .goal h4 { margin: 0 0 .5rem; font-size: .88rem; }
+  .goal p  { font-size: .84rem; color: var(--muted); margin-bottom: .6rem; }
+  .goal-pass { display: inline-flex; align-items: center; gap: .35rem; font-size: .8rem; font-weight: 700; color: var(--green); }
+
+  /* test result table */
+  .test-table-wrap { overflow-x: auto; margin: 1rem 0; }
+  table { width: 100%; border-collapse: collapse; font-size: .86rem; }
+  th {
+    text-align: left; background: var(--surface2); color: var(--muted);
+    font-size: .73rem; text-transform: uppercase; letter-spacing: .06em;
+    padding: .55rem .9rem; border-bottom: 1px solid var(--border);
+  }
+  td { padding: .6rem .9rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+  tr:nth-child(even) td { background: rgba(255,255,255,.018); }
+  .pass { color: var(--green); font-weight: 700; }
+  .fail { color: var(--red); font-weight: 700; }
+  .info { color: var(--cyan); font-weight: 700; }
+
+  /* verdict badges */
+  .vb {
+    display: inline-block; font-size: .72rem; font-weight: 700;
+    padding: .15rem .55rem; border-radius: 4px; text-transform: uppercase; white-space: nowrap;
+  }
+  .vb-pass { background: rgba(52,211,153,.15); color: var(--green); }
+  .vb-fail { background: rgba(248,113,113,.15); color: var(--red); }
+
+  /* http response blocks */
+  .res-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin: 1rem 0; }
+  @media(max-width:680px){ .res-grid { grid-template-columns: 1fr; } }
+  .res-block { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  .res-hdr {
+    padding: .6rem 1rem; background: var(--surface2);
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: .85rem; font-weight: 600;
+  }
+  .res-hdr .desc { color: var(--muted); font-size: .78rem; font-weight: 400; }
+  .res-block pre { border: none; border-radius: 0; margin: 0; font-size: .77rem; }
+  .status-ok   { color: var(--green); }
+  .status-fail { color: var(--red); }
+
+  /* single test block */
+  .test-block { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; margin: 1rem 0; }
+  .test-hdr { padding: .65rem 1rem; background: var(--surface2); display: flex; align-items: center; gap: .75rem; }
+  .test-hdr .tnum { font-size: .7rem; font-weight: 700; color: var(--muted); background: var(--border); padding: .1rem .45rem; border-radius: 4px; }
+  .test-hdr .tname { font-size: .9rem; font-weight: 600; }
+  .test-block pre { border: none; border-radius: 0; margin: 0; }
+
+  /* callouts */
+  .note {
+    border-radius: 8px; padding: .85rem 1.1rem; margin: 1rem 0;
+    border-left: 4px solid; font-size: .9rem;
+  }
+  .note strong { display: block; margin-bottom: .25rem; font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; }
+  .note.info  { background: #151e35; border-color: var(--accent);  } .note.info  strong { color: var(--accent); }
+  .note.warn  { background: #2a1e0a; border-color: var(--yellow);  } .note.warn  strong { color: var(--yellow); }
+  .note.fix   { background: #0d2218; border-color: var(--green);   } .note.fix   strong { color: var(--green); }
+
+  /* fix cards */
+  .fixes { display: flex; flex-direction: column; gap: .8rem; margin: 1rem 0; }
+  .fix-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    padding: 1rem 1.2rem;
+  }
+  .fix-card h4 { color: var(--yellow); margin-top: 0; font-size: .88rem; }
+  .fix-label {
+    display: inline-block; font-size: .72rem; font-weight: 700; padding: .12rem .5rem;
+    border-radius: 4px; margin-bottom: .5rem;
+  }
+  .fl-bug  { background: rgba(248,113,113,.15); color: var(--red); }
+  .fl-fix  { background: rgba(52,211,153,.15);  color: var(--green); }
+  .diff {
+    background: var(--code-bg); border: 1px solid var(--border); border-radius: 6px;
+    padding: .8rem 1rem; font-family: "SF Mono","Fira Code",Consolas,monospace;
+    font-size: .78rem; line-height: 1.6; margin-top: .6rem;
+  }
+  .diff .rm  { color: var(--red);   display: block; }
+  .diff .add { color: var(--green); display: block; }
+  .diff .ctx { color: #8b949e;      display: block; }
+
+  /* gap table priority */
+  .p0 { color: var(--red);    background: rgba(248,113,113,.12); border-radius: 4px; padding: .1rem .45rem; font-size: .72rem; font-weight: 700; }
+  .p1 { color: var(--yellow); background: rgba(251,191,36,.12);  border-radius: 4px; padding: .1rem .45rem; font-size: .72rem; font-weight: 700; }
+  .p2 { color: var(--muted);  background: rgba(148,163,184,.1);  border-radius: 4px; padding: .1rem .45rem; font-size: .72rem; font-weight: 700; }
+
+  /* spiffe highlight */
+  .spiffe {
+    background: var(--surface2); border: 1px solid var(--border); border-radius: 8px;
+    padding: .9rem 1.1rem; margin: .8rem 0; font-family: "SF Mono","Fira Code",Consolas,monospace;
+    font-size: .78rem; line-height: 1.7;
+  }
+  .spiffe .label { font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); display: block; margin-bottom: .3rem; }
+  .spiffe .principal { color: var(--cyan); }
+  .spiffe .arrow { color: var(--muted); }
+
+  hr { border: none; border-top: 1px solid var(--border); margin: 2.5rem 0; }
+  footer { text-align: center; color: var(--muted); font-size: .8rem; padding-bottom: 2rem; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<!-- HEADER -->
+<div class="hdr">
+  <h1>Istio Distributed Gateway — POC Test Report</h1>
+  <div class="sub">Full verification run on local kind cluster — all 6 tests executed against live traffic</div>
+  <div class="meta">
+    <div class="meta-item"><strong>Date</strong> 2026-05-30</div>
+    <div class="meta-item"><strong>Cluster</strong> kind-istio-gw-poc</div>
+    <div class="meta-item"><strong>Istio</strong> 1.30.0</div>
+    <div class="meta-item"><strong>Gateway API</strong> v1.2.1</div>
+    <div class="meta-item"><strong>k8s</strong> v1.35.0 (kind)</div>
+  </div>
+  <div class="verdict">✓ ALL 6 TESTS PASSED — 3/3 POC GOALS MET</div>
+</div>
+
+<!-- TOC -->
+<div class="toc">
+  <div class="toc-lbl">Contents</div>
+  <div class="toc-grid">
+    <div><a href="#goals"><span class="tn">1</span>POC Goal Summary</a></div>
+    <div><a href="#results"><span class="tn">2</span>Test Results Overview</a></div>
+    <div><a href="#t1t2"><span class="tn">3</span>Tests 1 &amp; 2 — API Key Rejection</a></div>
+    <div><a href="#t3"><span class="tn">4</span>Tests 3a &amp; 3b — Valid Key Pass-Through</a></div>
+    <div><a href="#t4"><span class="tn">5</span>Test 4 — Cross-Namespace HTTPRoute</a></div>
+    <div><a href="#t5"><span class="tn">6</span>Test 5 — mTLS STRICT</a></div>
+    <div><a href="#t6"><span class="tn">7</span>Test 6 — AuthorizationPolicy Bypass Denial</a></div>
+    <div><a href="#fixes"><span class="tn">8</span>Corrections Made During Testing</a></div>
+    <div><a href="#gaps"><span class="tn">9</span>Gap Analysis</a></div>
+    <div><a href="#next"><span class="tn">10</span>Next Steps</a></div>
+  </div>
+</div>
+
+<!-- 1. GOALS -->
+<section id="goals">
+  <h2><span class="sn">1</span> POC Goal Summary</h2>
+  <div class="goals">
+    <div class="goal" data-n="1">
+      <h4 style="color:var(--cyan)">Governance works</h4>
+      <p>Key/secret operation and policy assignment enforce correctly with Istio Gateway Controller.</p>
+      <div class="goal-pass">✓ Proven — all enforcement layers active</div>
+    </div>
+    <div class="goal" data-n="2">
+      <h4 style="color:var(--yellow)">Gaps identified</h4>
+      <p>What Gateway API gives natively vs what needs to be built on top.</p>
+      <div class="goal-pass">✓ Gap list produced — 2 P0, 3 P1, 2 P2 items</div>
+    </div>
+    <div class="goal" data-n="3">
+      <h4 style="color:var(--green)">Multi-team discipline</h4>
+      <p>Infra / App / Enterprise API team boundaries demonstrated with live traffic.</p>
+      <div class="goal-pass">✓ SPIFFE cert confirms cross-team identity chain</div>
+    </div>
+  </div>
+</section>
+
+<!-- 2. RESULTS OVERVIEW -->
+<section id="results">
+  <h2><span class="sn">2</span> Test Results Overview</h2>
+  <div class="test-table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Test</th>
+          <th>Input</th>
+          <th>Expected</th>
+          <th>Actual</th>
+          <th>Result</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>1</td>
+          <td>Missing API key</td>
+          <td>No <code>x-api-key</code> header</td>
+          <td>401</td>
+          <td><code>401</code> — missing x-api-key header</td>
+          <td><span class="vb vb-pass">PASS</span></td>
+        </tr>
+        <tr>
+          <td>2</td>
+          <td>Invalid API key</td>
+          <td><code>x-api-key: wrong-key</code></td>
+          <td>401</td>
+          <td><code>401</code> — invalid api key</td>
+          <td><span class="vb vb-pass">PASS</span></td>
+        </tr>
+        <tr>
+          <td>3a</td>
+          <td>Valid key — consumer A</td>
+          <td><code>x-api-key: demo-key-001</code></td>
+          <td>200</td>
+          <td><code>200</code> — httpbin JSON + SPIFFE cert</td>
+          <td><span class="vb vb-pass">PASS</span></td>
+        </tr>
+        <tr>
+          <td>3b</td>
+          <td>Valid key — consumer B</td>
+          <td><code>x-api-key: demo-key-002</code></td>
+          <td>200</td>
+          <td><code>200</code> — httpbin JSON + SPIFFE cert</td>
+          <td><span class="vb vb-pass">PASS</span></td>
+        </tr>
+        <tr>
+          <td>4</td>
+          <td>Cross-namespace HTTPRoute</td>
+          <td><code>kubectl get httproute</code></td>
+          <td>Accepted + ResolvedRefs</td>
+          <td>Both conditions <code>True</code> — "Route was valid"</td>
+          <td><span class="vb vb-pass">PASS</span></td>
+        </tr>
+        <tr>
+          <td>5</td>
+          <td>mTLS enforcement</td>
+          <td><code>istioctl x describe pod</code></td>
+          <td>STRICT</td>
+          <td>Workload mTLS mode: <code>STRICT</code></td>
+          <td><span class="vb vb-pass">PASS</span></td>
+        </tr>
+        <tr>
+          <td>6</td>
+          <td>Direct pod bypass</td>
+          <td>curl from pod → backend directly</td>
+          <td>RBAC denied</td>
+          <td><code>RBAC: access denied</code></td>
+          <td><span class="vb vb-pass">PASS</span></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- 3. TESTS 1 & 2 -->
+<section id="t1t2">
+  <h2><span class="sn">3</span> Tests 1 &amp; 2 — API Key Rejection</h2>
+  <p>
+    These tests verify that the <strong>Lua EnvoyFilter</strong> installed by the Enterprise API team
+    intercepts requests at the Istio gateway pod before they reach the HTTPRoute backend.
+  </p>
+  <div class="res-grid">
+    <div class="res-block">
+      <div class="res-hdr">
+        <span>Test 1 <span class="status-fail">401</span></span>
+        <span class="desc">No x-api-key header</span>
+      </div>
+      <pre><span class="c"># Request</span>
+curl -i http://localhost:8080/api/payments/get
+
+<span class="c"># Response</span>
+<span class="v">HTTP/1.1 401 Unauthorized</span>
+content-type: application/json
+server: istio-envoy
+
+{"error":"missing x-api-key header"}</pre>
+    </div>
+    <div class="res-block">
+      <div class="res-hdr">
+        <span>Test 2 <span class="status-fail">401</span></span>
+        <span class="desc">Wrong key value</span>
+      </div>
+      <pre><span class="c"># Request</span>
+curl -i -H "x-api-key: wrong-key" \
+  http://localhost:8080/api/payments/get
+
+<span class="c"># Response</span>
+<span class="v">HTTP/1.1 401 Unauthorized</span>
+content-type: application/json
+server: istio-envoy
+
+{"error":"invalid api key"}</pre>
+    </div>
+  </div>
+  <div class="note fix">
+    <strong>Key observation</strong>
+    Both rejections are returned by Envoy directly — the <code>server: istio-envoy</code> response header
+    confirms the Lua filter short-circuited the request before it ever left the gateway pod.
+    Zero backend traffic, zero resource consumption on the backend side.
+  </div>
+</section>
+
+<!-- 4. TEST 3 -->
+<section id="t3">
+  <h2><span class="sn">4</span> Tests 3a &amp; 3b — Valid Key Pass-Through</h2>
+  <p>
+    Both provisioned demo keys pass the Lua filter and reach the backend. The response from
+    httpbin includes the full header set forwarded by the gateway — including the
+    <strong>mTLS client certificate</strong> that proves the gateway's SPIFFE identity.
+  </p>
+  <div class="test-block">
+    <div class="test-hdr">
+      <span class="tnum">3a</span>
+      <span class="tname"><code>x-api-key: demo-key-001</code> → <span class="status-ok">200 OK</span></span>
+    </div>
+    <pre><span class="c"># Request</span>
+curl -i -H "x-api-key: demo-key-001" http://localhost:8080/api/payments/get
+
+<span class="c"># Response — headers forwarded to backend by the gateway</span>
+<span class="v">HTTP/1.1 200 OK</span>
+server: istio-envoy
+content-type: application/json
+x-envoy-upstream-service-time: 12
+
+{
+  "headers": {
+    "X-Api-Key": "demo-key-001",
+    "X-Envoy-Original-Path": "/api/payments/get",
+    "X-Forwarded-Client-Cert": "By=spiffe://cluster.local/ns/team-payments/sa/default;
+      Hash=f1a79c780121fc1ff07ace646fb17f0da44915840b8bb46b6fc6639a6d4d1d2d;
+      URI=spiffe://cluster.local/ns/infra/sa/poc-gateway-istio"
+  }
+}</pre>
+  </div>
+
+  <h3>SPIFFE identity chain in the live response</h3>
+  <div class="spiffe">
+    <span class="label">X-Forwarded-Client-Cert breakdown</span>
+    <span class="arrow">By  </span><span class="principal">spiffe://cluster.local/ns/team-payments/sa/default</span>
+    <span style="color:var(--muted);font-size:.72rem;display:block;margin:.1rem 0 .4rem 4rem;">↑ the backend's SPIFFE identity — workload in team-payments namespace</span>
+    <span class="arrow">URI </span><span class="principal">spiffe://cluster.local/ns/infra/sa/poc-gateway-istio</span>
+    <span style="color:var(--muted);font-size:.72rem;display:block;margin:.1rem 0 0 4rem;">↑ the gateway's SPIFFE identity — service account poc-gateway-istio in infra namespace</span>
+  </div>
+
+  <div class="note info">
+    <strong>Why this matters for multi-team governance</strong>
+    The <code>URI=spiffe://cluster.local/ns/infra/sa/poc-gateway-istio</code> is the exact principal the
+    Enterprise API team's <code>AuthorizationPolicy/allow-gateway-to-backend</code> names.
+    This proves the allow rule is cryptographically enforced — not just config — and is scoped
+    precisely to the <strong>infra team's service account</strong>, not to any workload in any namespace.
+  </div>
+</section>
+
+<!-- 5. TEST 4 -->
+<section id="t4">
+  <h2><span class="sn">5</span> Test 4 — Cross-Namespace HTTPRoute</h2>
+  <p>
+    This is the core Gateway API multi-team mechanic. The HTTPRoute lives in
+    <code>team-payments</code>; the Gateway lives in <code>infra</code>.
+    The <code>ReferenceGrant</code> in <code>team-payments</code> authorises the cross-namespace attachment.
+  </p>
+  <div class="test-block">
+    <div class="test-hdr">
+      <span class="tnum">4</span>
+      <span class="tname">HTTPRoute conditions — both <span class="status-ok">True</span></span>
+    </div>
+    <pre><span class="c"># Command</span>
+kubectl get httproute payments-api -n team-payments \
+  -o jsonpath='{.status.parents[0].conditions}' | python3 -m json.tool
+
+<span class="c"># Output</span>
+[
+  {
+    "message": <span class="v">"Route was valid"</span>,
+    "reason":  "Accepted",
+    "status":  <span class="v">"True"</span>,
+    "type":    "Accepted"
+  },
+  {
+    "message": <span class="v">"All references resolved"</span>,
+    "reason":  "ResolvedRefs",
+    "status":  <span class="v">"True"</span>,
+    "type":    "ResolvedRefs"
+  }
+]</pre>
+  </div>
+
+  <div class="note fix">
+    <strong>Self-service in practice</strong>
+    The infra team deployed the Gateway once and never touched it again. The app team created three files
+    (<code>httproute.yaml</code>, <code>referencegrant.yaml</code>, <code>backend.yaml</code>) entirely
+    within their own <code>team-payments</code> namespace — zero infra access required.
+    The "Accepted + ResolvedRefs: True" status confirms the handshake worked.
+  </div>
+</section>
+
+<!-- 6. TEST 5 -->
+<section id="t5">
+  <h2><span class="sn">6</span> Test 5 — mTLS STRICT</h2>
+
+  <div class="test-block">
+    <div class="test-hdr">
+      <span class="tnum">5</span>
+      <span class="tname">mTLS mode — <span class="status-ok">STRICT</span></span>
+    </div>
+    <pre><span class="c"># Command</span>
+istioctl x describe pod backend-86985698-g97zm -n team-payments
+
+<span class="c"># Output (abridged)</span>
+Pod: backend-86985698-g97zm
+   Pod Revision: default
+   Pod Ports: 80 (httpbin)
+--------------------
+Service: backend-svc
+   Port: http 8080/HTTP targets pod port 80
+RBAC policies: ns[team-payments]-policy[allow-gateway-to-backend]-rule[0],
+               ns[team-payments]-policy[deny-all]-rule[0]
+--------------------
+Effective PeerAuthentication:
+   <span class="v">Workload mTLS mode: STRICT</span>
+Applied PeerAuthentication:
+   default.team-payments</pre>
+  </div>
+
+  <p>
+    The <code>2/2</code> ready containers on the backend pod (visible in <code>kubectl get pods</code>)
+    confirm Istio sidecar injection is active — one container is httpbin, the second is the Envoy sidecar
+    that enforces STRICT mTLS on all inbound connections.
+  </p>
+</section>
+
+<!-- 7. TEST 6 -->
+<section id="t6">
+  <h2><span class="sn">7</span> Test 6 — AuthorizationPolicy Bypass Denial</h2>
+  <p>
+    A <code>curlimages/curl</code> pod spun up directly in <code>team-payments</code> and attempted to
+    reach the backend service without going through the gateway. The
+    <code>AuthorizationPolicy/deny-all</code> rejected it.
+  </p>
+  <div class="test-block">
+    <div class="test-hdr">
+      <span class="tnum">6</span>
+      <span class="tname">Direct bypass → <span class="status-fail">RBAC: access denied</span></span>
+    </div>
+    <pre><span class="c"># Command</span>
+kubectl run bypass --image=curlimages/curl --restart=Never \
+  -n team-payments --rm -it \
+  --command -- curl -s --max-time 5 http://backend-svc:8080/get
+
+<span class="c"># Output</span>
+<span class="v">RBAC: access denied</span>
+pod "bypass" deleted from team-payments namespace</pre>
+  </div>
+
+  <div class="note info">
+    <strong>What this proves</strong>
+    Even a workload that is already <em>inside</em> the <code>team-payments</code> namespace cannot talk
+    directly to the backend. All traffic must arrive via the infra gateway pod
+    (SPIFFE: <code>ns/infra/sa/poc-gateway-istio</code>), which is the only principal in the explicit allow rule.
+    This is the zero-trust posture the Enterprise API team governs via LeanFlowPro.
+  </div>
+</section>
+
+<!-- 8. FIXES -->
+<section id="fixes">
+  <h2><span class="sn">8</span> Corrections Made During Testing</h2>
+  <p>Two issues surfaced during the live run and were fixed before all tests passed. Both are now corrected in the repo.</p>
+
+  <div class="fixes">
+
+    <div class="fix-card">
+      <span class="fix-label fl-bug">Bug</span>
+      <h4>Fix 1 — Wrong workload selector label on EnvoyFilter</h4>
+      <p style="font-size:.88rem;color:var(--muted);">
+        The plan used <code>istio.io/gateway-name</code> based on Istio documentation for older versions.
+        With Istio 1.30 + Gateway API v1, the auto-deployed gateway pod carries
+        <code>gateway.networking.k8s.io/gateway-name</code> — the canonical Gateway API label.
+        The selector mismatch caused the Lua filter to be installed on no pods, letting all requests
+        through without validation.
+      </p>
+      <div class="diff">
+        <span class="ctx">  workloadSelector:</span>
+        <span class="ctx">    labels:</span>
+        <span class="rm">-     istio.io/gateway-name: poc-gateway</span>
+        <span class="add">+     gateway.networking.k8s.io/gateway-name: poc-gateway</span>
+      </div>
+      <p style="font-size:.82rem;margin-top:.5rem;">
+        <strong>Files updated:</strong>
+        <code>api-governance/envoyfilter/apikey-validation.yaml</code>,
+        <code>api-governance/interface/templates/envoyfilter-delta.yaml</code>
+      </p>
+    </div>
+
+    <div class="fix-card">
+      <span class="fix-label fl-bug">Bug</span>
+      <h4>Fix 2 — HTTPRoute missing path prefix rewrite</h4>
+      <p style="font-size:.88rem;color:var(--muted);">
+        The HTTPRoute matched on <code>/api/payments</code> prefix but forwarded the full path
+        <code>/api/payments/get</code> to the httpbin backend. httpbin has no route for that path,
+        returning 404. A <code>URLRewrite</code> filter strips the prefix so
+        <code>/api/payments/get</code> becomes <code>/get</code> before reaching the backend.
+        This is also the production pattern — backends should receive their own path namespace,
+        not the gateway routing prefix.
+      </p>
+      <div class="diff">
+        <span class="ctx">  rules:</span>
+        <span class="ctx">    - matches:</span>
+        <span class="ctx">        - path: { type: PathPrefix, value: /api/payments }</span>
+        <span class="add">+     filters:</span>
+        <span class="add">+       - type: URLRewrite</span>
+        <span class="add">+         urlRewrite:</span>
+        <span class="add">+           path:</span>
+        <span class="add">+             type: ReplacePrefixMatch</span>
+        <span class="add">+             replacePrefixMatch: /</span>
+        <span class="ctx">      backendRefs:</span>
+        <span class="ctx">        - name: backend-svc</span>
+        <span class="ctx">          port: 8080</span>
+      </div>
+      <p style="font-size:.82rem;margin-top:.5rem;">
+        <strong>File updated:</strong>
+        <code>app-team/team-payments/httproute.yaml</code>
+      </p>
+    </div>
+
+  </div>
+</section>
+
+<!-- 9. GAPS -->
+<section id="gaps">
+  <h2><span class="sn">9</span> Gap Analysis</h2>
+
+  <h3>What Gateway API gives natively</h3>
+  <table>
+    <thead><tr><th>Capability</th><th>Mechanism</th><th>Verified</th></tr></thead>
+    <tbody>
+      <tr><td>Role-separated resource ownership</td><td>GatewayClass / Gateway / HTTPRoute hierarchy</td><td><span class="pass">✓</span></td></tr>
+      <tr><td>Cross-namespace route self-service</td><td><code>parentRef</code> + <code>ReferenceGrant</code></td><td><span class="pass">✓</span></td></tr>
+      <tr><td>App team route registration without infra access</td><td>HTTPRoute in own namespace</td><td><span class="pass">✓</span></td></tr>
+      <tr><td>Transport encryption (mTLS)</td><td>PeerAuthentication STRICT via Istio sidecar</td><td><span class="pass">✓</span></td></tr>
+      <tr><td>Service-level access control</td><td>AuthorizationPolicy deny-all + allow rules</td><td><span class="pass">✓</span></td></tr>
+      <tr><td>Path-based routing + prefix rewrite</td><td>HTTPRoute rules + URLRewrite filter</td><td><span class="pass">✓</span></td></tr>
+      <tr><td>Cryptographic workload identity</td><td>SPIFFE/SVID via Istio CA</td><td><span class="pass">✓</span></td></tr>
+      <tr><td>Portable config (not nginx-specific)</td><td>Standard <code>gateway.networking.k8s.io/v1</code> CRDs</td><td><span class="pass">✓</span></td></tr>
+    </tbody>
+  </table>
+
+  <h3>What still needs to be built (production path)</h3>
+  <table>
+    <thead><tr><th>Gap</th><th>What's needed</th><th>Priority</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><strong>API key validation</strong></td>
+        <td>EnvoyFilter (Lua / WASM) — Gateway API has no native API key auth. <em>Proven in this POC.</em></td>
+        <td><span class="p0">P0</span></td>
+      </tr>
+      <tr>
+        <td><strong>LeanFlowPro → Istio provisioning bridge</strong></td>
+        <td>Key-sync controller: watches <code>istio-gw/consumer=true</code> Secrets, patches EnvoyFilter allowed-keys table</td>
+        <td><span class="p0">P0</span></td>
+      </tr>
+      <tr>
+        <td><strong>Rate limiting</strong></td>
+        <td>EnvoyFilter or Envoy Rate Limit Service (Redis-backed)</td>
+        <td><span class="p1">P1</span></td>
+      </tr>
+      <tr>
+        <td><strong>Key rotation</strong></td>
+        <td>ESO refresh interval + EnvoyFilter reload trigger</td>
+        <td><span class="p1">P1</span></td>
+      </tr>
+      <tr>
+        <td><strong>Policy-as-code GitOps pipeline</strong></td>
+        <td>ArgoCD/Flux reconciling <code>api-governance/</code> per cluster</td>
+        <td><span class="p1">P1</span></td>
+      </tr>
+      <tr>
+        <td><strong>Audit logging</strong></td>
+        <td>Istio access log config + Envoy telemetry tap</td>
+        <td><span class="p2">P2</span></td>
+      </tr>
+      <tr>
+        <td><strong>Consumer identity propagation</strong></td>
+        <td>Forward resolved consumer ID as <code>x-consumer-id</code> header to backend</td>
+        <td><span class="p2">P2</span></td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- 10. NEXT STEPS -->
+<section id="next">
+  <h2><span class="sn">10</span> Next Steps</h2>
+
+  <table>
+    <thead><tr><th>Phase</th><th>Work item</th><th>Owner</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><strong>P0 — Production blockers</strong></td>
+        <td>Build key-sync controller: watches <code>consumer-*</code> Secrets in <code>infra</code> namespace labelled <code>istio-gw/consumer=true</code>, renders and patches the EnvoyFilter <code>inline_code</code></td>
+        <td>Enterprise API Team</td>
+      </tr>
+      <tr>
+        <td></td>
+        <td>Wire LeanFlowPro to emit <code>APIKeyProvisionRequest</code> (schema: <code>api-governance/interface/schemas/apikey-provision.json</code>) and create the consumer Secret from <code>interface/templates/consumer-secret.yaml</code></td>
+        <td>LeanFlowPro Team</td>
+      </tr>
+      <tr>
+        <td><strong>P1 — Rate limiting</strong></td>
+        <td>Design rate-limit strategy: local token bucket via EnvoyFilter vs shared Redis-backed Envoy RLS</td>
+        <td>Enterprise API Team</td>
+      </tr>
+      <tr>
+        <td><strong>P1 — GitOps</strong></td>
+        <td>Set up ArgoCD/Flux app pointing at <code>api-governance/</code> per target cluster for policy-as-code delivery</td>
+        <td>Infra Team</td>
+      </tr>
+      <tr>
+        <td><strong>Migration</strong></td>
+        <td>Map existing nginx Ingress routes to HTTPRoute + ReferenceGrant pattern; use this POC repo as the template</td>
+        <td>App Teams</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="note info">
+    <strong>Tear down the POC cluster</strong>
+    When finished reviewing, run <code>./hack/teardown.sh</code> from the repo root to delete the kind cluster.
+  </div>
+</section>
+
+<hr>
+<footer>POC Test Report · 2026-05-30 · kind-istio-gw-poc · Istio 1.30.0 · Gateway API v1.2.1</footer>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,1 @@
+{"scenario":"1","name":"Option 1 — Lua + sidecar","p50_ms":"6.84","p95_ms":"89.71","p99_ms":"92.29","max_ms":"97.24","rps":"315.1","error_pct":"0.00"}

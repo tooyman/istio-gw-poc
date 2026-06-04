@@ -1,0 +1,50 @@
+# Serves the compiled WASM binary to Istio's WasmPlugin fetcher.
+# WasmPlugin uses HTTP fetch — this nginx pod is the file server.
+#
+# After building the image (./build.sh), load it into kind:
+#   kind load docker-image wasm-server:latest --name istio-gw-poc
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: wasm-server
+  namespace: infra
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: wasm-server
+  template:
+    metadata:
+      labels:
+        app: wasm-server
+    spec:
+      containers:
+        - name: nginx
+          image: wasm-server:latest
+          imagePullPolicy: IfNotPresent  # use the image loaded via kind load
+          ports:
+            - containerPort: 80
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 80
+            initialDelaySeconds: 3
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 50m
+              memory: 32Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: wasm-server
+  namespace: infra
+spec:
+  selector:
+    app: wasm-server
+  ports:
+    - port: 80
+      targetPort: 80

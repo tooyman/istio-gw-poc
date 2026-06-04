@@ -1,0 +1,70 @@
+# Keycloak in dev mode with a pre-imported realm.
+#
+# Dev mode (start-dev) uses an in-memory H2 store — fine for a POC, NOT for prod
+# (prod path: external Postgres + `start` + HTTPS). The realm is imported on boot
+# from the realm-config ConfigMap mounted at /opt/keycloak/data/import.
+#
+# KC_HOSTNAME is pinned to the in-cluster Service URL so the OIDC issuer (`iss`)
+# embedded in minted tokens is stable and matches the Istio RequestAuthentication
+# issuer. Without this, Keycloak derives `iss` from the inbound Host header and
+# JWT validation becomes flaky.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: keycloak
+  namespace: idp
+  labels:
+    app: keycloak
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: keycloak
+  template:
+    metadata:
+      labels:
+        app: keycloak
+    spec:
+      containers:
+        - name: keycloak
+          image: quay.io/keycloak/keycloak:26.0
+          args: ["start-dev", "--import-realm"]
+          env:
+            - name: KC_BOOTSTRAP_ADMIN_USERNAME
+              value: "admin"
+            - name: KC_BOOTSTRAP_ADMIN_PASSWORD
+              value: "admin"
+            - name: KC_HTTP_ENABLED
+              value: "true"
+            # Pin issuer host so token `iss` == RequestAuthentication issuer.
+            - name: KC_HOSTNAME
+              value: "http://keycloak.idp.svc.cluster.local:8080"
+            - name: KC_HOSTNAME_STRICT
+              value: "false"
+            - name: KC_HEALTH_ENABLED
+              value: "true"
+          ports:
+            - containerPort: 8080
+              name: http
+          readinessProbe:
+            httpGet:
+              path: /realms/internal
+              port: 8080
+            initialDelaySeconds: 20
+            periodSeconds: 5
+            failureThreshold: 30
+          volumeMounts:
+            - name: realm-import
+              mountPath: /opt/keycloak/data/import
+              readOnly: true
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+      volumes:
+        - name: realm-import
+          configMap:
+            name: keycloak-realm

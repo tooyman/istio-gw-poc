@@ -1,0 +1,15 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: poc-gateway
+  namespace: infra
+spec:
+  gatewayClassName: istio
+  listeners:
+    - name: http
+      port: 80
+      protocol: HTTP
+      # Allow HTTPRoutes from any namespace to attach — teams self-register
+      allowedRoutes:
+        namespaces:
+          from: All

@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hybrid Enterprise API Gateway Strategy</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d27;
+    --surface2: #22263a;
+    --border: #2e3352;
+    --accent: #5b7fff;
+    --accent2: #a78bfa;
+    --green: #34d399;
+    --yellow: #fbbf24;
+    --red: #f87171;
+    --text: #e2e8f0;
+    --text-muted: #94a3b8;
+    --code-bg: #141720;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 15px;
+    line-height: 1.7;
+    padding: 2rem 1rem;
+  }
+
+  .container { max-width: 960px; margin: 0 auto; }
+
+  /* Header */
+  .header {
+    border-left: 4px solid var(--accent);
+    padding: 1.5rem 2rem;
+    background: var(--surface);
+    border-radius: 0 12px 12px 0;
+    margin-bottom: 2.5rem;
+  }
+  .header h1 { font-size: 1.8rem; font-weight: 700; color: #fff; }
+  .header .subtitle { color: var(--text-muted); margin-top: 0.3rem; font-size: 0.95rem; }
+  .badge {
+    display: inline-block;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--accent);
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 0.15rem 0.6rem;
+    border-radius: 20px;
+    margin-right: 0.4rem;
+    margin-top: 0.6rem;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+  }
+  .badge.green { color: var(--green); }
+  .badge.purple { color: var(--accent2); }
+
+  /* TOC */
+  .toc {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1.2rem 1.5rem;
+    margin-bottom: 2.5rem;
+  }
+  .toc h3 { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); margin-bottom: 0.8rem; }
+  .toc ol { padding-left: 1.4rem; }
+  .toc li { margin: 0.3rem 0; }
+  .toc a { color: var(--accent); text-decoration: none; }
+  .toc a:hover { text-decoration: underline; }
+
+  /* Section */
+  section { margin-bottom: 3rem; }
+  h2 {
+    font-size: 1.2rem;
+    font-weight: 700;
+    color: #fff;
+    padding-bottom: 0.5rem;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 1.2rem;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+  }
+  h2 .num {
+    background: var(--accent);
+    color: #fff;
+    font-size: 0.75rem;
+    font-weight: 700;
+    width: 24px; height: 24px;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  h3 { font-size: 1rem; font-weight: 600; color: var(--accent2); margin: 1.2rem 0 0.5rem; }
+  h4 { font-size: 0.9rem; font-weight: 600; color: var(--yellow); margin: 0.8rem 0 0.4rem; }
+
+  p { color: var(--text); margin-bottom: 0.8rem; }
+  ul, ol { padding-left: 1.5rem; margin-bottom: 0.8rem; }
+  li { margin: 0.3rem 0; }
+  li strong { color: #fff; }
+
+  /* Architecture diagram */
+  .arch-box {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1.5rem;
+    margin: 1rem 0;
+    overflow-x: auto;
+  }
+  .arch-box pre {
+    font-family: "SF Mono", "Fira Code", Consolas, monospace;
+    font-size: 0.82rem;
+    line-height: 1.6;
+    color: var(--text);
+    white-space: pre;
+  }
+
+  /* Code block */
+  pre, code {
+    font-family: "SF Mono", "Fira Code", Consolas, monospace;
+  }
+  pre {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1rem 1.2rem;
+    overflow-x: auto;
+    font-size: 0.82rem;
+    line-height: 1.6;
+    margin: 0.8rem 0;
+    color: #c9d1d9;
+  }
+  code {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 0.1rem 0.4rem;
+    font-size: 0.83em;
+    color: var(--accent2);
+  }
+  pre code {
+    background: none; border: none; padding: 0; border-radius: 0; font-size: inherit; color: inherit;
+  }
+
+  /* Flow diagram */
+  .flow {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1.2rem 1.5rem;
+    margin: 1rem 0;
+  }
+  .flow pre {
+    background: none; border: none; padding: 0; margin: 0;
+    font-size: 0.83rem; color: var(--text);
+  }
+
+  /* Card grid */
+  .card-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin: 1rem 0; }
+  @media (max-width: 640px) { .card-grid { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1.1rem 1.3rem;
+  }
+  .card h4 { margin-top: 0; color: var(--accent); }
+  .card ul { font-size: 0.88rem; }
+
+  /* Phase cards */
+  .phases { display: flex; flex-direction: column; gap: 0.8rem; margin: 1rem 0; }
+  .phase {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1rem 1.3rem;
+    display: grid;
+    grid-template-columns: 110px 1fr;
+    gap: 1rem;
+    align-items: start;
+  }
+  .phase-label {
+    text-align: center;
+    padding-top: 0.2rem;
+  }
+  .phase-label .p-num {
+    display: block;
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+  }
+  .phase-label .p-name {
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: var(--green);
+  }
+  .phase h4 { margin-top: 0; color: #fff; font-size: 0.95rem; }
+  .phase ul { font-size: 0.88rem; margin-bottom: 0; }
+
+  /* Table */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.87rem;
+    margin: 1rem 0;
+  }
+  th {
+    text-align: left;
+    background: var(--surface2);
+    color: var(--text-muted);
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    padding: 0.6rem 0.9rem;
+    border-bottom: 1px solid var(--border);
+  }
+  td {
+    padding: 0.6rem 0.9rem;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  tr:last-child td { border-bottom: none; }
+  tr:nth-child(even) td { background: var(--surface); }
+  td code { font-size: 0.82em; }
+
+  /* Callout */
+  .callout {
+    border-radius: 8px;
+    padding: 0.9rem 1.2rem;
+    margin: 1rem 0;
+    border-left: 4px solid;
+    font-size: 0.9rem;
+  }
+  .callout.info { background: #1e2d4a; border-color: var(--accent); }
+  .callout.warn { background: #2d2410; border-color: var(--yellow); }
+  .callout.note { background: #1e2a1e; border-color: var(--green); }
+  .callout strong { display: block; margin-bottom: 0.3rem; }
+  .callout.info strong { color: var(--accent); }
+  .callout.warn strong { color: var(--yellow); }
+  .callout.note strong { color: var(--green); }
+
+  /* Separator */
+  hr { border: none; border-top: 1px solid var(--border); margin: 2.5rem 0; }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <!-- Header -->
+  <div class="header">
+    <h1>Hybrid Enterprise API Gateway Strategy</h1>
+    <div class="subtitle">Architecture &amp; Implementation Plan — LeanFlowPro-governed provisioning across centralized (Kong) and distributed (Istio) gateways</div>
+    <div style="margin-top:0.8rem;">
+      <span class="badge">Istio Gateway API</span>
+      <span class="badge">Kong</span>
+      <span class="badge green">LeanFlowPro</span>
+      <span class="badge purple">Azure KV · AWS SM · HCP Vault</span>
+    </div>
+  </div>
+
+  <!-- TOC -->
+  <div class="toc">
+    <h3>Contents</h3>
+    <ol>
+      <li><a href="#context">Context &amp; Problem</a></li>
+      <li><a href="#architecture">Architecture Overview</a></li>
+      <li><a href="#repo">Repository Structure</a></li>
+      <li><a href="#design">Key Design Decisions</a></li>
+      <li><a href="#provisioning">API Key / Secret Provisioning Flow</a></li>
+      <li><a href="#policy">Policy Assignment Flow</a></li>
+      <li><a href="#phases">Implementation Phases</a></li>
+      <li><a href="#files">Critical Files (Phase 1)</a></li>
+      <li><a href="#verification">Verification Plan</a></li>
+      <li><a href="#assumptions">Open Questions &amp; Assumptions</a></li>
+    </ol>
+  </div>
+
+  <!-- 1. Context -->
+  <section id="context">
+    <h2><span class="num">1</span> Context &amp; Problem</h2>
+    <p>
+      The enterprise needs to support two distinct API traffic patterns simultaneously, without forcing teams to choose one over the other:
+    </p>
+    <div class="card-grid">
+      <div class="card">
+        <h4>Centralized Pattern</h4>
+        <p style="font-size:0.88rem;margin-bottom:0.5rem;"><code>App → Kong GW → App</code></p>
+        <ul>
+          <li>Full API lifecycle management</li>
+          <li>Analytics, developer portal, monetization</li>
+          <li>Cross-cluster routing</li>
+          <li>Kong hosted in a dedicated k8s cluster</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h4>Distributed Pattern</h4>
+        <p style="font-size:0.88rem;margin-bottom:0.5rem;"><code>App → Istio GW → App</code></p>
+        <ul>
+          <li>Low-latency in-cluster / same-mesh traffic</li>
+          <li>Istio Gateway API controller (not Ingress)</li>
+          <li>One gateway per team/namespace</li>
+          <li>Deployed across multiple k8s clusters</li>
+        </ul>
+      </div>
+    </div>
+    <p>
+      The challenge is that managing credentials (API keys/secrets) and policies across two different gateway systems creates operational sprawl.
+      <strong>LeanFlowPro</strong> — the in-house SDLC governance platform — will be the single source of truth and approval workflow for both.
+    </p>
+    <div class="callout info">
+      <strong>Design Goal</strong>
+      The same <code>x-api-key</code> credential issued from LeanFlowPro must be valid at both a Kong centralized gateway and an Istio distributed gateway, with no per-gateway re-provisioning required from the developer.
+    </div>
+  </section>
+
+  <!-- 2. Architecture -->
+  <section id="architecture">
+    <h2><span class="num">2</span> Architecture Overview</h2>
+    <div class="arch-box">
+<pre>
+                    ┌──────────────────────────────────────────────┐
+                    │              LeanFlowPro                      │
+                    │   (SDLC governance · approval workflows)      │
+                    │   Source of truth for keys + policies         │
+                    └──────────┬───────────────────┬───────────────┘
+                               │                   │
+               ┌───────────────▼───┐         ┌─────▼──────────────────────┐
+               │  Azure Key Vault  │         │  AWS Secrets Manager        │
+               │  (Kong cluster)   │         │     or HashiCorp Vault      │
+               └───────┬───────────┘         │  (per distributed cluster)  │
+                       │ ESO sync             └──────────┬──────────────────┘
+               ┌───────▼───────────┐                    │ ESO / Vault Agent
+               │   Kong Gateway    │         ┌──────────▼──────────────────┐
+               │  (dedicated k8s)  │         │  Istio Gateway API           │
+               │  key-auth plugin  │         │  (each k8s cluster)          │
+               │  x-api-key header │         │  EnvoyFilter (Lua/WASM)      │
+               └───────────────────┘         │  x-api-key header            │
+                                             └──────────────────────────────┘
+
+  Traffic flows:
+  ┌───────┐   x-api-key    ┌──────────┐            ┌───────┐
+  │  App  │ ─────────────► │ Kong GW  │ ──────────► │  App  │   (centralized)
+  └───────┘                └──────────┘            └───────┘
+
+  ┌───────┐   x-api-key    ┌──────────┐            ┌───────┐
+  │  App  │ ─────────────► │ Istio GW │ ──────────► │  App  │   (distributed)
+  └───────┘                └──────────┘            └───────┘
+</pre>
+    </div>
+
+    <h3>Vault Strategy per Cluster</h3>
+    <table>
+      <thead>
+        <tr><th>Gateway</th><th>Cluster Type</th><th>Vault Backend</th><th>Sync Mechanism</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Kong (Centralized)</strong></td>
+          <td>Dedicated Kong k8s cluster</td>
+          <td>Azure Key Vault</td>
+          <td>External Secrets Operator → k8s Secret → Kong Consumer</td>
+        </tr>
+        <tr>
+          <td><strong>Istio (Distributed)</strong></td>
+          <td>AWS-hosted k8s cluster</td>
+          <td>AWS Secrets Manager</td>
+          <td>External Secrets Operator → k8s Secret → EnvoyFilter mount</td>
+        </tr>
+        <tr>
+          <td><strong>Istio (Distributed)</strong></td>
+          <td>Non-AWS / on-prem cluster</td>
+          <td>HashiCorp Vault</td>
+          <td>Vault Agent Injector or ESO + Vault provider</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- 3. Repo Structure -->
+  <section id="repo">
+    <h2><span class="num">3</span> Repository Structure (<code>istio-gw/</code>)</h2>
+    <div class="arch-box">
+<pre>
+istio-gw/
+├── base/
+│   ├── namespaces/               # Namespace definitions for gateway isolation
+│   └── rbac/                     # ServiceAccount + ClusterRole for GW operators
+│
+├── gateway/
+│   ├── centralized/              # Kong-specific config templates
+│   │   ├── plugins/              # key-auth, rate-limit, acl plugin CRDs
+│   │   ├── consumers/            # Kong Consumer templates (tied to API keys)
+│   │   └── routes/               # Kong Route / Service templates
+│   │
+│   └── distributed/              # Istio Gateway API resources
+│       ├── gatewayclass/         # GatewayClass (istio provider)
+│       ├── gateways/             # Gateway CRDs per namespace / team
+│       ├── httproutes/           # HTTPRoute CRDs
+│       └── envoyfilters/         # API key header validation filter (Lua/WASM)
+│
+├── security/
+│   ├── authorization-policies/   # Istio AuthorizationPolicy per service
+│   ├── peer-authentication/      # PeerAuthentication (mTLS STRICT mode)
+│   └── request-authentication/   # RequestAuthentication (JWT fallback option)
+│
+├── secrets/
+│   ├── external-secrets/
+│   │   ├── kong/                 # ESO SecretStore → Azure Key Vault
+│   │   └── istio/                # ESO SecretStore → AWS SM / HCP Vault
+│   └── vault/
+│       └── hcp-config/           # HashiCorp Vault auth / policy configs
+│
+├── policies/
+│   └── templates/                # Kustomize bases for common policy patterns
+│       ├── deny-all.yaml         # Default deny AuthorizationPolicy
+│       ├── allow-source.yaml     # Source-principal allow template
+│       └── apikey-ratelimit.yaml # Rate limit policy template
+│
+├── provisioning/
+│   └── leanflowpro/
+│       ├── schemas/              # JSON Schema for LFP → infra provisioning contracts
+│       ├── generators/           # Scripts to render k8s manifests from LFP payloads
+│       └── webhooks/             # (optional) admission webhook stubs for validation
+│
+└── kustomize/
+    ├── overlays/
+    │   ├── aws-cluster/          # AWS-specific ESO + vault references
+    │   └── azure-cluster/        # Azure-specific ESO + AKV references
+    └── components/
+        ├── apikey-validation/    # Reusable API key EnvoyFilter component
+        └── mtls-strict/          # Reusable mTLS enforcement component
+</pre>
+    </div>
+  </section>
+
+  <!-- 4. Key Design Decisions -->
+  <section id="design">
+    <h2><span class="num">4</span> Key Design Decisions</h2>
+
+    <h3>4.1 — API Key Validation at Istio (Distributed Gateway)</h3>
+    <p>
+      Istio's Gateway API implementation uses <strong>Envoy</strong> as the data plane.
+      API key validation will be implemented as an <code>EnvoyFilter</code> resource using a <strong>Lua HTTP filter</strong>.
+    </p>
+    <ul>
+      <li>Filter reads the <code>x-api-key</code> request header</li>
+      <li>Hashes the value and looks it up against a <strong>k8s Secret</strong> mounted as environment / local ConfigMap (synced from vault via ESO)</li>
+      <li>Returns <code>401 Unauthorized</code> if missing or invalid; passes through otherwise</li>
+    </ul>
+    <div class="callout note">
+      <strong>Performance</strong>
+      Header extraction + in-memory lookup at the Envoy sidecar is sub-millisecond — the same order as a hash map read. This is acceptable and avoids the network hop of an external auth service.
+    </div>
+    <div class="callout warn">
+      <strong>Fallback Option</strong>
+      If the Lua filter proves operationally complex (e.g., WASM runtime issues, Lua version constraints), replace with an <code>ext_authz</code> sidecar — a small Go service that validates keys from an in-cluster Secret cache. The EnvoyFilter manifest structure stays the same; only the filter type changes.
+    </div>
+
+    <h3>4.2 — Unified Credential Format</h3>
+    <p>Both gateways validate the <strong>same header name</strong> so one client credential works everywhere:</p>
+    <table>
+      <thead>
+        <tr><th>Gateway</th><th>Mechanism</th><th>Header</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Kong (Centralized)</td>
+          <td>key-auth plugin, <code>key_names: ["x-api-key"]</code></td>
+          <td><code>x-api-key</code></td>
+        </tr>
+        <tr>
+          <td>Istio (Distributed)</td>
+          <td>EnvoyFilter (Lua/WASM)</td>
+          <td><code>x-api-key</code></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>4.3 — mTLS as Defense-in-Depth</h3>
+    <p>
+      Even when API key auth is the primary application-level identity mechanism,
+      <code>PeerAuthentication</code> in <strong>STRICT mode</strong> is applied to all namespaces in the mesh.
+    </p>
+    <ul>
+      <li>Ensures all east-west traffic is encrypted (TLS at the transport layer)</li>
+      <li>Provides workload identity via SPIFFE/SVID as a secondary signal</li>
+      <li>Does not impact the API key flow — both can coexist</li>
+    </ul>
+
+    <h3>4.4 — GitOps Delivery</h3>
+    <p>
+      All manifests generated by LeanFlowPro generators are committed to this repo and reconciled by
+      <strong>ArgoCD or Flux</strong> per cluster. This means:
+    </p>
+    <ul>
+      <li>Every key provisioning and policy assignment has a git audit trail</li>
+      <li>Rollback = revert a commit</li>
+      <li>LeanFlowPro does not need direct kubectl/kubeconfig access to target clusters</li>
+    </ul>
+  </section>
+
+  <!-- 5. Provisioning Flow -->
+  <section id="provisioning">
+    <h2><span class="num">5</span> API Key / Secret Provisioning Flow</h2>
+
+    <div class="flow">
+<pre>
+LeanFlowPro (SDLC approval workflow completes)
+  │
+  ├─► Writes hashed key to Azure Key Vault
+  │       └─► ESO ExternalSecret polls AKV
+  │               └─► k8s Secret created in Kong namespace
+  │                       └─► Kong Ingress Controller / KIC reconciles
+  │                               └─► Kong Consumer + key-auth credential created
+  │
+  └─► Writes hashed key to AWS SM (or HCP Vault)
+          └─► ESO ExternalSecret polls AWS SM
+                  └─► k8s Secret created in Istio gateway namespace
+                          └─► EnvoyFilter reads from mounted Secret
+                                  └─► Validation active in data plane
+</pre>
+    </div>
+
+    <h3>LeanFlowPro Provisioning Contract (JSON Schema)</h3>
+    <p>Location: <code>provisioning/leanflowpro/schemas/provision-request.json</code></p>
+    <pre><code>{
+  "apiKeyId":       "string",           // Unique key identifier
+  "hashedSecret":   "string",           // PBKDF2 or bcrypt hash — never plaintext
+  "targetGateways": ["centralized", "distributed"],
+  "targetClusters": ["cluster-a", "cluster-b"],
+  "policies":       ["rate-limit-100rpm", "allow-service-x"],
+  "owner":          "team-payments",
+  "expiresAt":      "2026-12-31T00:00:00Z"
+}</code></pre>
+
+    <div class="callout info">
+      <strong>Secret Rotation</strong>
+      ESO is configured with a <code>refreshInterval</code> (e.g. 1h). When LeanFlowPro rotates a key in the vault backend, ESO automatically re-syncs the k8s Secret within one interval. The EnvoyFilter reads the updated Secret on the next request cycle; Kong Consumer credentials are patched via the KIC reconciliation loop.
+    </div>
+  </section>
+
+  <!-- 6. Policy Assignment -->
+  <section id="policy">
+    <h2><span class="num">6</span> Policy Assignment Flow</h2>
+    <p>Policy assignment follows the same LeanFlowPro-driven GitOps pattern as key provisioning:</p>
+
+    <div class="flow">
+<pre>
+LeanFlowPro (policy assignment request approved)
+  │
+  ├─► Generator reads policy template from policies/templates/
+  │       └─► Renders parameterized Kustomize overlay
+  │               └─► Commits to kustomize/overlays/{cluster}/
+  │                       └─► ArgoCD/Flux reconciles → k8s applies CRD
+  │
+  ├─► For Kong (centralized):
+  │       Kong Rate Limiting Plugin / ACL Plugin CRD applied via KIC
+  │
+  └─► For Istio (distributed):
+          AuthorizationPolicy CRD applied in target namespace
+</pre>
+    </div>
+
+    <h3>Reusable Policy Templates</h3>
+    <table>
+      <thead>
+        <tr><th>Template</th><th>File</th><th>Purpose</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Default Deny</td>
+          <td><code>policies/templates/deny-all.yaml</code></td>
+          <td>Deny all traffic to a namespace by default (zero-trust baseline)</td>
+        </tr>
+        <tr>
+          <td>Allow Source</td>
+          <td><code>policies/templates/allow-source.yaml</code></td>
+          <td>Allow specific source workload (by SPIFFE principal) to reach target</td>
+        </tr>
+        <tr>
+          <td>API Key Rate Limit</td>
+          <td><code>policies/templates/apikey-ratelimit.yaml</code></td>
+          <td>Apply rate limit policy keyed by API consumer ID</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- 7. Implementation Phases -->
+  <section id="phases">
+    <h2><span class="num">7</span> Implementation Phases</h2>
+    <div class="phases">
+
+      <div class="phase">
+        <div class="phase-label">
+          <span class="p-num">Phase</span>
+          <span class="p-name">1</span>
+        </div>
+        <div>
+          <h4>Foundation — Distributed Gateway (Istio)</h4>
+          <ul>
+            <li>Define <code>GatewayClass</code> + <code>Gateway</code> CRDs for Istio Gateway API</li>
+            <li>Deploy External Secrets Operator with AWS SM or HCP Vault <code>SecretStore</code></li>
+            <li>Implement <code>EnvoyFilter</code> for <code>x-api-key</code> validation (Lua filter)</li>
+            <li>Apply <code>PeerAuthentication</code> (STRICT mTLS) + baseline <code>AuthorizationPolicy</code> (deny-all)</li>
+            <li>Validate with a sample <code>HTTPRoute</code> + test client</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="phase">
+        <div class="phase-label">
+          <span class="p-num">Phase</span>
+          <span class="p-name">2</span>
+        </div>
+        <div>
+          <h4>Centralized Gateway (Kong)</h4>
+          <ul>
+            <li>Deploy ESO with Azure Key Vault <code>SecretStore</code> in Kong cluster</li>
+            <li>Configure Kong <code>key-auth</code> plugin with <code>key_names: ["x-api-key"]</code></li>
+            <li>Automate <code>Consumer</code> creation from ESO-synced k8s Secrets via KIC</li>
+            <li>Wire Kong Routes to upstream services</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="phase">
+        <div class="phase-label">
+          <span class="p-num">Phase</span>
+          <span class="p-name">3</span>
+        </div>
+        <div>
+          <h4>LeanFlowPro Integration</h4>
+          <ul>
+            <li>Define provisioning contract JSON Schema</li>
+            <li>Build manifest generators (Helm or Kustomize) invoked by LeanFlowPro</li>
+            <li>Set up GitOps pipeline (ArgoCD/Flux) reconciling overlays per cluster</li>
+            <li>Implement policy assignment generator using <code>policies/templates/</code> as Kustomize bases</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="phase">
+        <div class="phase-label">
+          <span class="p-num">Phase</span>
+          <span class="p-name">4</span>
+        </div>
+        <div>
+          <h4>Unification &amp; Hardening</h4>
+          <ul>
+            <li>Validate same API key works across both gateway patterns end-to-end</li>
+            <li>Add rate-limit policy templates for both Kong and Istio layers</li>
+            <li>Implement secret rotation workflow (ESO refresh + Consumer update)</li>
+            <li>Document team onboarding runbook for new service/API registration</li>
+          </ul>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- 8. Critical Files -->
+  <section id="files">
+    <h2><span class="num">8</span> Critical Files to Create (Phase 1)</h2>
+    <table>
+      <thead>
+        <tr><th>File</th><th>Purpose</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>gateway/distributed/gatewayclass/istio-gc.yaml</code></td>
+          <td>GatewayClass resource pointing to Istio controller</td>
+        </tr>
+        <tr>
+          <td><code>gateway/distributed/gateways/default-gw.yaml</code></td>
+          <td>Gateway template — one per team namespace</td>
+        </tr>
+        <tr>
+          <td><code>gateway/distributed/envoyfilters/apikey-validation.yaml</code></td>
+          <td>Lua EnvoyFilter validating <code>x-api-key</code> header</td>
+        </tr>
+        <tr>
+          <td><code>gateway/distributed/httproutes/example-route.yaml</code></td>
+          <td>Sample HTTPRoute for testing / onboarding reference</td>
+        </tr>
+        <tr>
+          <td><code>security/peer-authentication/strict-mtls.yaml</code></td>
+          <td>Namespace-wide PeerAuthentication in STRICT mode</td>
+        </tr>
+        <tr>
+          <td><code>security/authorization-policies/deny-all.yaml</code></td>
+          <td>Default deny AuthorizationPolicy (zero-trust baseline)</td>
+        </tr>
+        <tr>
+          <td><code>secrets/external-secrets/istio/secretstore-aws.yaml</code></td>
+          <td>ESO SecretStore for AWS Secrets Manager</td>
+        </tr>
+        <tr>
+          <td><code>secrets/external-secrets/istio/externalsecret-apikey.yaml</code></td>
+          <td>ESO ExternalSecret template — syncs key from AWS SM to k8s Secret</td>
+        </tr>
+        <tr>
+          <td><code>provisioning/leanflowpro/schemas/provision-request.json</code></td>
+          <td>LeanFlowPro API contract for key provisioning</td>
+        </tr>
+        <tr>
+          <td><code>kustomize/overlays/aws-cluster/kustomization.yaml</code></td>
+          <td>AWS cluster Kustomize overlay (patches + SecretStore references)</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- 9. Verification -->
+  <section id="verification">
+    <h2><span class="num">9</span> Verification Plan</h2>
+    <ol>
+      <li>
+        <strong>Distributed gateway — valid key:</strong>
+        Deploy two test workloads in separate namespaces. Send request through Istio <code>HTTPRoute</code> with a valid <code>x-api-key</code> header. Expect <strong>200 OK</strong>.
+      </li>
+      <li>
+        <strong>Distributed gateway — invalid/missing key:</strong>
+        Repeat without header or with wrong value. Expect <strong>401 Unauthorized</strong> from EnvoyFilter.
+      </li>
+      <li>
+        <strong>mTLS enforcement:</strong>
+        Run <code>istioctl x describe pod &lt;pod&gt;</code> to confirm STRICT mTLS is active on all sidecar-injected pods.
+      </li>
+      <li>
+        <strong>Secret rotation sync:</strong>
+        Update key value in AWS SM. Wait one ESO refresh interval. Confirm k8s Secret is updated; confirm the new key is accepted and the old key is rejected.
+      </li>
+      <li>
+        <strong>Centralized Kong — valid key:</strong>
+        Hit Kong proxy with <code>x-api-key</code> header. Confirm key-auth plugin validates against the Azure KV-synced Kong Consumer. Expect <strong>200 OK</strong>.
+      </li>
+      <li>
+        <strong>Unified credential:</strong>
+        Use the <strong>exact same key value</strong> against both Kong and Istio gateway. Both should accept; both should reject when the key is invalid. No per-gateway re-provisioning needed.
+      </li>
+      <li>
+        <strong>Policy assignment:</strong>
+        Trigger a rate-limit policy assignment via the generator. Confirm <code>AuthorizationPolicy</code> / Kong plugin CRD is created. Send burst traffic beyond the rate limit; expect throttling.
+      </li>
+    </ol>
+  </section>
+
+  <!-- 10. Assumptions -->
+  <section id="assumptions">
+    <h2><span class="num">10</span> Open Questions &amp; Assumptions</h2>
+
+    <div class="callout warn">
+      <strong>LeanFlowPro Integration Depth</strong>
+      Plan assumes LeanFlowPro calls a generator script or pushes rendered manifests to this GitOps repo. If LeanFlowPro already has a Kubernetes operator with CRD-based reconciliation, the <code>provisioning/generators/</code> layer can be replaced by a custom controller watching those CRDs.
+    </div>
+
+    <div class="callout warn">
+      <strong>WASM vs Lua for EnvoyFilter</strong>
+      Plan defaults to Lua (no extra runtime dependency, built into Envoy). If richer validation logic is needed (e.g., key expiry checks, consumer metadata lookup), WASM is the upgrade path. The <code>EnvoyFilter</code> structure is identical — only the filter type field changes.
+    </div>
+
+    <div class="callout warn">
+      <strong>GitOps Tooling</strong>
+      Plan is written assuming ArgoCD or Flux. If neither is in place, the generators can output manifests that are applied via a CI/CD pipeline (GitHub Actions, Azure Pipelines, etc.) with <code>kubectl apply</code>.
+    </div>
+
+    <div class="callout info">
+      <strong>Multi-Cluster Mesh (Future)</strong>
+      This plan is scoped to single-cluster per Istio instance. If cross-cluster east-west traffic governance is needed in the future, the <code>east-west gateway</code> pattern is additive — it does not require restructuring this repo.
+    </div>
+  </section>
+
+  <hr>
+  <p style="text-align:center; color: var(--text-muted); font-size:0.82rem; padding-bottom:2rem;">
+    Generated 2026-05-30 · Draft for review — pending LeanFlowPro integration depth confirmation
+  </p>
+
+</div>
+</body>
+</html>

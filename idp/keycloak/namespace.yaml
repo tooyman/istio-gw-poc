@@ -1,0 +1,19 @@
+# Keycloak — internal IdP for east-west / service-to-service JWT.
+#
+# WHY KEYCLOAK (not a cloud IdP):
+#   The locked constraints are on-prem + multi-cloud with portability as a
+#   first-class requirement. A cloud-native IdP (Auth0 / Entra ID / Cognito)
+#   pins identity to one cloud. Keycloak is open-source, runs identically
+#   on-prem and in any cloud, speaks OAuth2 client-credentials for
+#   system-to-system auth, and exposes a standard OIDC JWKS endpoint that
+#   Istio RequestAuthentication consumes natively.
+#
+# NOTE: LeanFlowPro is the API-product / key-provisioning layer (N-S), NOT an
+#   IdP. The JWT layer is a separate concern, owned here by Keycloak.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: idp
+  labels:
+    # Gateway terminates JWT verification; the IdP itself stays out of the mesh.
+    istio-injection: disabled

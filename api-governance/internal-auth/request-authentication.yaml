@@ -1,0 +1,28 @@
+# RequestAuthentication — verify Keycloak-issued JWTs AT THE GATEWAY.
+#
+# This installs Envoy's jwt_authn filter, which runs BEFORE the sourcesystem Lua
+# filter and publishes verified claims into dynamic metadata for Lua to read.
+#
+# IMPORTANT: RequestAuthentication only REJECTS tokens that are present AND
+# invalid; it does NOT require a token. That is exactly what we want here — the
+# three derivation paths (cert / JWT / key) coexist, and a request carrying an
+# API key instead of a JWT must not be rejected by jwt_authn. The sourcesystem
+# Lua filter is what ultimately enforces "some identity was proven."
+#
+# issuer MUST equal the `iss` in minted tokens — pinned via KC_HOSTNAME on the
+# Keycloak Deployment to this same in-cluster URL.
+apiVersion: security.istio.io/v1
+kind: RequestAuthentication
+metadata:
+  name: internal-jwt
+  namespace: infra
+spec:
+  selector:
+    matchLabels:
+      gateway.networking.k8s.io/gateway-name: poc-gateway
+  jwtRules:
+    - issuer: "http://keycloak.idp.svc.cluster.local:8080/realms/internal"
+      jwksUri: "http://keycloak.idp.svc.cluster.local:8080/realms/internal/protocol/openid-connect/certs"
+      # Keep the token on the wire so a downstream gateway hop can re-validate it
+      # (re-validate at EVERY gateway the token passes through).
+      forwardOriginalToken: true

@@ -1,0 +1,57 @@
+# Populates Vault with the consumer API keys used by the gateway.
+# Runs once after Vault is ready.
+#
+# Secret structure in Vault (KV v2):
+#   secret/gateway/consumers
+#     mobile-app  = "mbl-prod-a1b2c3"   ← mobile application API key
+#     teller-app  = "tll-prod-x9y8z7"   ← teller application API key
+#
+# ESO syncs this to k8s Secret infra/gateway-consumer-keys:
+#   mobile-app: base64("mbl-prod-a1b2c3")
+#   teller-app: base64("tll-prod-x9y8z7")
+#
+# The key-validator service mounts this Secret and builds the reverse map:
+#   "mbl-prod-a1b2c3" → "mobile-app"
+#   "tll-prod-x9y8z7" → "teller-app"
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: vault-init
+  namespace: vault
+spec:
+  backoffLimit: 5
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: vault-init
+          image: hashicorp/vault:1.17
+          env:
+            - name: VAULT_ADDR
+              value: "http://vault.vault.svc.cluster.local:8200"
+            - name: VAULT_TOKEN
+              value: "root"
+          command:
+            - sh
+            - -c
+            - |
+              set -e
+
+              echo "Waiting for Vault to be ready..."
+              until vault status 2>/dev/null; do
+                sleep 2
+              done
+
+              echo "Enabling KV v2 secrets engine at path 'secret'..."
+              vault secrets enable -path=secret kv-v2 2>/dev/null || \
+                echo "KV v2 already enabled"
+
+              echo "Writing consumer API keys..."
+              vault kv put secret/gateway/consumers \
+                mobile-app="mbl-prod-a1b2c3" \
+                teller-app="tll-prod-x9y8z7"
+
+              echo "Verifying..."
+              vault kv get secret/gateway/consumers
+
+              echo "Vault init complete."

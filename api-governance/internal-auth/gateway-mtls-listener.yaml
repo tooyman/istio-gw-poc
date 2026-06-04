@@ -1,0 +1,41 @@
+# Gateway with a TLS-terminating :443 listener — "certs secure the pipe".
+# ─────────────────────────────────────────────────────────────────────────────
+# Adds an HTTPS listener that TERMINATES TLS and presents the gateway's server
+# cert (Secret gw-server-cert). Client-cert *verification* is added separately by
+# envoyfilter-mtls-require-client-cert.yaml (require_client_certificate + trusted
+# CA), so this works on the STANDARD Gateway API CRDs — no experimental
+# frontendValidation needed. Once the peer cert is verified, the sourcesystem
+# filter (path A) reads its URI-SAN to derive the caller.
+#
+# This is the cross-cluster gateway-to-gateway pipe and the client-to-gateway
+# pipe — tens of certs, not thousands; no sidecars. Apply via hack/setup-ew-mtls.sh
+# (generates certs + secrets). The plain :80 listener is kept for the key/JWT
+# paths. Original infra-team/gateway.yaml (HTTP-only) is unchanged.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: poc-gateway
+  namespace: infra
+spec:
+  gatewayClassName: istio
+  listeners:
+    # Plain HTTP for the API-key and JWT paths.
+    - name: http
+      port: 80
+      protocol: HTTP
+      allowedRoutes:
+        namespaces:
+          from: All
+    # TLS-terminating listener for the cert-SAN path (client verification is
+    # turned on by envoyfilter-mtls-require-client-cert.yaml).
+    - name: https-mtls
+      port: 443
+      protocol: HTTPS
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - kind: Secret
+            name: gw-server-cert
+      allowedRoutes:
+        namespaces:
+          from: All

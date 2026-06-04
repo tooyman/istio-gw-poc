@@ -1,0 +1,39 @@
+# Option B — WasmPlugin (Istio 1.12+ native resource)
+# ─────────────────────────────────────────────────────────────────────────────
+# Replaces the Lua EnvoyFilter entirely.
+# Do NOT apply both option-a-lua/envoyfilter.yaml and this file simultaneously.
+#
+# pluginConfig.consumers is the live key→consumer map.
+# Managed by sync-keys.sh (reads k8s Secret, patches this resource).
+# When Istio detects a WasmPlugin change, it hot-reloads the WASM module
+# on the gateway pod — no gateway restart needed.
+apiVersion: extensions.istio.io/v1alpha1
+kind: WasmPlugin
+metadata:
+  name: apikey-validation-wasm
+  namespace: infra
+spec:
+  # Target the same gateway pod as the Lua option
+  selector:
+    matchLabels:
+      gateway.networking.k8s.io/gateway-name: poc-gateway
+
+  # WASM binary fetched from the in-cluster wasm-server
+  url: http://wasm-server.infra.svc.cluster.local/apikey-validator.wasm
+
+  # AUTHN phase runs before routing — same position as the Lua filter
+  phase: AUTHN
+
+  # Istio caches the WASM binary; IfNotPresent avoids re-fetch on every pod restart
+  imagePullPolicy: IfNotPresent
+
+  # ── Consumer key map (api-key-value → consumer-name) ─────────────────────
+  # This block is managed by sync-keys.sh.
+  # Never commit real key values — use the sync script to populate from the Secret.
+  #
+  # Structure matches pluginConfig schema in main.go:
+  #   { "consumers": { "<key>": "<consumer-name>", ... } }
+  pluginConfig:
+    consumers:
+      "4062a459ec6878c34a492e189b74c2a4186fb700bf513242b84c742335ca0d5f": "mobile-app"
+      "c127336dfbef22383a90ab03700ba25702fcb57f0e2d455f941dda4c7707a6f1": "teller-app"

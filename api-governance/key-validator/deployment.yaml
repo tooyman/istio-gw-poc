@@ -1,0 +1,64 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: key-validator
+  namespace: infra
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: key-validator
+  template:
+    metadata:
+      labels:
+        app: key-validator
+    spec:
+      containers:
+        - name: validator
+          image: python:3.12-slim
+          command: ["python", "/app/server.py"]
+          env:
+            - name: KEYS_DIR
+              value: /etc/consumer-keys
+            - name: RELOAD_INTERVAL
+              value: "30"
+            - name: PORT
+              value: "8080"
+          ports:
+            - containerPort: 8080
+              name: http
+          volumeMounts:
+            # Source code from ConfigMap
+            - name: src
+              mountPath: /app
+            # Consumer API keys from ESO-synced Secret (from Vault)
+            - name: consumer-keys
+              mountPath: /etc/consumer-keys
+              readOnly: true
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+      volumes:
+        - name: src
+          configMap:
+            name: key-validator-src
+            defaultMode: 0755
+        - name: consumer-keys
+          secret:
+            secretName: gateway-consumer-keys  # synced by ESO from Vault

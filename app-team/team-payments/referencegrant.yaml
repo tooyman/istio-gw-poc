@@ -1,0 +1,15 @@
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: allow-infra-gateway
+  namespace: team-payments
+spec:
+  # Allow the Gateway in the infra namespace to route to Services here.
+  # Without this, the cross-namespace parentRef in HTTPRoute is rejected.
+  from:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      namespace: infra
+  to:
+    - group: ""
+      kind: Service

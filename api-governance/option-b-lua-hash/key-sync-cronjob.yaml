@@ -1,0 +1,277 @@
+# Key Sync CronJob for Option B (Lua + SHA256)
+# ─────────────────────────────────────────────────────────────────────────────
+# Runs every 2 minutes. Reads the ESO-synced Secret, hashes each key value
+# with SHA256, and applies the EnvoyFilter with the updated hash table.
+# Envoy hot-reloads gracefully after each apply (~seconds).
+#
+# RBAC: ServiceAccount key-sync + Role + RoleBinding below.
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: key-sync
+  namespace: infra
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: key-sync
+  namespace: infra
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: ["gateway-consumer-keys"]
+    verbs: ["get"]
+  - apiGroups: ["networking.istio.io"]
+    resources: ["envoyfilters"]
+    resourceNames: ["apikey-validation-lua-hash"]
+    verbs: ["get", "patch", "update"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: key-sync
+  namespace: infra
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: key-sync
+subjects:
+  - kind: ServiceAccount
+    name: key-sync
+    namespace: infra
+---
+# ConfigMap holds the Python sync script
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: key-sync-script
+  namespace: infra
+data:
+  sync.py: |
+    #!/usr/bin/env python3
+    """
+    Key Sync — reads ESO-synced Secret, computes SHA256 hashes,
+    patches the EnvoyFilter inline_code with the updated Lua allowed table.
+    """
+    import base64
+    import hashlib
+    import json
+    import os
+    import sys
+    import textwrap
+    from kubernetes import client, config
+
+    NAMESPACE     = "infra"
+    SECRET_NAME   = "gateway-consumer-keys"
+    FILTER_NAME   = "apikey-validation-lua-hash"
+    LUA_INDENT    = "              "  # matches the inline_code indentation in the EnvoyFilter
+
+    def sha256hex(s: str) -> str:
+        return hashlib.sha256(s.encode()).hexdigest()
+
+    def build_allowed_table(secret_data: dict) -> str:
+        lines = []
+        for consumer, b64_val in sorted(secret_data.items()):
+            if consumer.startswith("."):
+                continue
+            raw_key = base64.b64decode(b64_val).decode("utf-8").strip()
+            if not raw_key:
+                continue
+            h = sha256hex(raw_key)
+            lines.append(f'  ["{h}"] = "{consumer}",  -- sha256({consumer} key)')
+        return "{\n" + "\n".join(lines) + "\n}"
+
+    def build_lua_code(allowed_table: str) -> str:
+        # Read the SHA256 Lua implementation template from the existing EnvoyFilter
+        # and substitute the allowed table.  To keep this script self-contained,
+        # the SHA256 constants are inlined here.
+        sha256_impl = open("/scripts/sha256.lua").read()
+        return sha256_impl.replace("{{ALLOWED_TABLE}}", allowed_table)
+
+    def main():
+        config.load_incluster_config()
+        v1          = client.CoreV1Api()
+        custom_api  = client.CustomObjectsApi()
+
+        # 1. Read Secret
+        secret = v1.read_namespaced_secret(SECRET_NAME, NAMESPACE)
+        allowed_table = build_allowed_table(secret.data)
+        print(f"Built allowed table with {allowed_table.count('sha256')} entries")
+
+        # 2. Read SHA256 Lua template
+        lua_code = build_lua_code(allowed_table)
+
+        # 3. Patch EnvoyFilter inline_code
+        patch = {
+            "spec": {
+                "configPatches": [{
+                    "applyTo": "HTTP_FILTER",
+                    "match": {
+                        "context": "GATEWAY",
+                        "listener": {
+                            "portNumber": 80,
+                            "filterChain": {
+                                "filter": {
+                                    "name": "envoy.filters.network.http_connection_manager",
+                                    "subFilter": {
+                                        "name": "envoy.filters.http.router"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "patch": {
+                        "operation": "INSERT_BEFORE",
+                        "value": {
+                            "name": "envoy.filters.http.lua",
+                            "typed_config": {
+                                "@type": "type.googleapis.com/envoy.extensions.filters.http.lua.v3.Lua",
+                                "inline_code": lua_code
+                            }
+                        }
+                    }
+                }]
+            }
+        }
+
+        custom_api.patch_namespaced_custom_object(
+            group="networking.istio.io",
+            version="v1alpha3",
+            namespace=NAMESPACE,
+            plural="envoyfilters",
+            name=FILTER_NAME,
+            body=patch
+        )
+        print(f"Patched EnvoyFilter {FILTER_NAME} with {allowed_table.count('sha256')} SHA256 hashed keys")
+
+    if __name__ == "__main__":
+        main()
+
+  sha256.lua: |
+    local bit = require("bit")
+    local band, bor, bxor, bnot = bit.band, bit.bor, bit.bxor, bit.bnot
+    local rshift, lshift = bit.rshift, bit.lshift
+    local function ror32(x, n) return bor(rshift(x,n), lshift(x,32-n)) end
+    local function mask32(x)   return band(x, 0xffffffff) end
+
+    local SHA256_K = {
+      0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,
+      0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+      0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,
+      0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+      0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,
+      0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+      0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,
+      0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+      0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,
+      0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+      0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,
+      0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+      0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,
+      0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+      0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,
+      0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2,
+    }
+
+    local function sha256hex(msg)
+      local H = {
+        0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,
+        0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19,
+      }
+      local msg_len = #msg
+      msg = msg .. "\x80"
+      while #msg % 64 ~= 56 do msg = msg .. "\0" end
+      for _ = 1, 4 do msg = msg .. "\0" end   -- upper 32 bits always 0
+      local bits = msg_len * 8
+      for i = 3, 0, -1 do
+        msg = msg .. string.char(band(rshift(bits, i*8), 0xff))
+      end
+      for chunk = 1, #msg, 64 do
+        local w = {}
+        for i = 0, 15 do
+          local j = chunk + i*4
+          local b1,b2,b3,b4 = string.byte(msg,j,j+3)
+          w[i+1] = bor(bor(bor(lshift(b1,24),lshift(b2,16)),lshift(b3,8)),b4)
+        end
+        for i = 17, 64 do
+          local s0 = bxor(ror32(w[i-15],7),bxor(ror32(w[i-15],18),rshift(w[i-15],3)))
+          local s1 = bxor(ror32(w[i-2],17),bxor(ror32(w[i-2],19), rshift(w[i-2],10)))
+          w[i] = mask32(w[i-16]+s0+w[i-7]+s1)
+        end
+        local a,b,c,d,e,f,g,h = H[1],H[2],H[3],H[4],H[5],H[6],H[7],H[8]
+        for i = 1, 64 do
+          local S1 = bxor(ror32(e,6),bxor(ror32(e,11),ror32(e,25)))
+          local ch = bxor(band(e,f),band(mask32(bnot(e)),g))
+          local t1 = mask32(h+S1+ch+SHA256_K[i]+w[i])
+          local S0 = bxor(ror32(a,2),bxor(ror32(a,13),ror32(a,22)))
+          local maj = bxor(band(a,b),bxor(band(a,c),band(b,c)))
+          local t2 = mask32(S0+maj)
+          h=g;g=f;f=e;e=mask32(d+t1);d=c;c=b;b=a;a=mask32(t1+t2)
+        end
+        H[1]=mask32(H[1]+a);H[2]=mask32(H[2]+b);H[3]=mask32(H[3]+c);H[4]=mask32(H[4]+d)
+        H[5]=mask32(H[5]+e);H[6]=mask32(H[6]+f);H[7]=mask32(H[7]+g);H[8]=mask32(H[8]+h)
+      end
+      return string.format("%08x%08x%08x%08x%08x%08x%08x%08x",
+        H[1],H[2],H[3],H[4],H[5],H[6],H[7],H[8])
+    end
+
+    local allowed = {{ALLOWED_TABLE}}
+
+    function envoy_on_request(request_handle)
+      local key = request_handle:headers():get("x-api-key")
+      if not key or key == "" then
+        request_handle:respond({[":status"]="401",["content-type"]="application/json"},
+          '{"error":"missing x-api-key header"}')
+        return
+      end
+      local consumer = allowed[sha256hex(key)]
+      if not consumer then
+        request_handle:respond({[":status"]="401",["content-type"]="application/json"},
+          '{"error":"invalid api key"}')
+        return
+      end
+      request_handle:headers():replace("x-consumer-id", consumer)
+    end
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: key-sync
+  namespace: infra
+spec:
+  schedule: "*/2 * * * *"   # every 2 minutes (slightly longer than ESO refreshInterval)
+  concurrencyPolicy: Forbid  # skip run if previous is still running
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          serviceAccountName: key-sync
+          restartPolicy: OnFailure
+          initContainers:
+            - name: install-deps
+              image: python:3.12-slim
+              command: ["pip", "install", "--quiet", "--target=/deps", "kubernetes"]
+              volumeMounts:
+                - name: deps
+                  mountPath: /deps
+          containers:
+            - name: sync
+              image: python:3.12-slim
+              env:
+                - name: PYTHONPATH
+                  value: /deps
+              command: ["python", "/scripts/sync.py"]
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                - name: deps
+                  mountPath: /deps
+          volumes:
+            - name: scripts
+              configMap:
+                name: key-sync-script
+            - name: deps
+              emptyDir: {}

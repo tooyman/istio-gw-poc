@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Enterprise Internal Service-to-Service Authentication — Options & mTLS Strategy</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --bg-elev: #161b22;
+    --bg-elev2: #1c2128;
+    --border: #30363d;
+    --text: #e6edf3;
+    --text-dim: #8b949e;
+    --accent: #58a6ff;
+    --accent2: #7ee787;
+    --accent3: #d2a8ff;
+    --warn: #f0883e;
+    --danger: #f85149;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.6;
+    padding: 40px 20px;
+  }
+  .container { max-width: 1000px; margin: 0 auto; }
+  h1 {
+    font-size: 2rem;
+    font-weight: 700;
+    margin-bottom: 8px;
+    background: linear-gradient(135deg, var(--accent), var(--accent3));
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .subtitle { color: var(--text-dim); font-size: 1.05rem; margin-bottom: 24px; }
+  .card {
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 24px;
+    margin-bottom: 20px;
+  }
+  h2 {
+    font-size: 1.4rem;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  h2 .icon {
+    width: 28px; height: 28px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--accent);
+    border-radius: 6px;
+    font-size: 1rem;
+  }
+  h3 { font-size: 1.1rem; margin: 20px 0 10px; color: var(--accent2); }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 12px 0;
+  }
+  th, td {
+    text-align: left;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    font-size: 0.92rem;
+    vertical-align: top;
+  }
+  th {
+    background: var(--bg-elev2);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  td.num, th.num { text-align: right; font-family: var(--mono); }
+  td code, p code, li code {
+    background: var(--bg-elev2);
+    color: var(--accent2);
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-family: var(--mono);
+    font-size: 0.85rem;
+  }
+  .pill {
+    background: var(--bg-elev2);
+    color: var(--accent2);
+    padding: 3px 10px;
+    border-radius: 20px;
+    font-size: 0.8rem;
+    font-weight: 600;
+  }
+  .pill.win { background: rgba(126,231,135,0.15); color: var(--accent2); }
+  .pill.warn { background: rgba(240,136,62,0.15); color: var(--warn); }
+  .pill.acc { background: rgba(88,166,255,0.15); color: var(--accent); }
+  .badge { display: inline-flex; align-items: center; gap: 6px; }
+  .badge.ok { color: var(--accent2); }
+  .badge.warn { color: var(--warn); }
+  .badge.danger { color: var(--danger); }
+  pre.code {
+    background: var(--bg-elev2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-family: var(--mono);
+    font-size: 0.82rem;
+    line-height: 1.5;
+    margin: 12px 0;
+  }
+  pre.code code { background: none; color: var(--text); padding: 0; }
+  .flow {
+    background: var(--bg-elev2);
+    border-radius: 8px;
+    padding: 16px;
+    margin: 12px 0;
+    font-family: var(--mono);
+    font-size: 0.85rem;
+    overflow-x: auto;
+  }
+  .flow pre { white-space: pre; color: var(--text-dim); }
+  .flow span.hl { color: var(--accent2); }
+  .flow span.hl2 { color: var(--accent3); }
+  .flow .arrow { color: var(--accent); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  ul, ol { margin: 10px 0 10px 24px; }
+  li { margin: 6px 0; }
+  .callout {
+    border-left: 3px solid var(--accent);
+    background: var(--bg-elev2);
+    padding: 12px 16px;
+    border-radius: 0 8px 8px 0;
+    margin: 14px 0;
+  }
+  .callout.warn { border-color: var(--warn); }
+  .callout.ok { border-color: var(--accent2); }
+  .callout.danger { border-color: var(--danger); }
+  .header-meta {
+    display: flex;
+    gap: 20px;
+    flex-wrap: wrap;
+    margin-bottom: 24px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--border);
+  }
+  .header-meta .item { font-size: 0.85rem; color: var(--text-dim); }
+  .header-meta .item strong { color: var(--text); display: block; font-size: 1.1rem; }
+  .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin: 16px 0; }
+  .metric {
+    background: var(--bg-elev2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px;
+    text-align: center;
+  }
+  .metric .val { font-size: 1.6rem; font-weight: 700; color: var(--accent2); font-family: var(--mono); }
+  .metric .lbl { font-size: 0.78rem; color: var(--text-dim); margin-top: 4px; }
+  footer {
+    text-align: center;
+    color: var(--text-dim);
+    font-size: 0.85rem;
+    margin-top: 40px;
+  }
+  .toc { columns: 2; font-size: 0.9rem; }
+  .toc a { color: var(--accent); text-decoration: none; }
+  .toc a:hover { text-decoration: underline; }
+  .score { font-family: var(--mono); font-weight: 700; }
+  .s5 { color: #56d364; } .s4 { color: #7ee787; } .s3 { color: #f0c674; }
+  .s2 { color: var(--warn); } .s1 { color: var(--danger); }
+  @media (max-width: 700px) {
+    .grid2, .grid3 { grid-template-columns: 1fr; }
+    .metrics { grid-template-columns: repeat(2, 1fr); }
+    .toc { columns: 1; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <h1>Enterprise Internal Service-to-Service Authentication</h1>
+  <p class="subtitle">Industry-standard options, the real root cause of mTLS "performance issues," and how to make it work at hybrid multi-cloud scale.</p>
+
+  <div class="header-meta">
+    <div class="item"><strong>East-West</strong>service ↔ service</div>
+    <div class="item"><strong>Hybrid</strong>on-prem + multi-cloud</div>
+    <div class="item"><strong>Mixed estate</strong>K8s + VM/monolith (indefinite)</div>
+    <div class="item"><strong>Driver</strong>time-to-market · ops · security</div>
+    <div class="item"><strong>2026-05-31</strong>Report date</div>
+  </div>
+
+  <!-- EXEC SUMMARY -->
+  <div class="card">
+    <h2><span class="icon">★</span> Executive Summary</h2>
+    <p>The completed POC secured the <strong>north-south</strong> edge (<code>x-api-key</code> validation at the gateway — all three filter strategies added sub-millisecond overhead). The open problem is the <strong>east-west</strong> leg: how internal systems prove their identity <em>to each other</em> across services, monoliths, clusters, and clouds.</p>
+
+    <div class="callout ok">
+      <strong>Recommendation.</strong> Adopt <strong>SPIFFE</strong> as the enterprise workload-identity standard, deliver mTLS via <strong>Istio Ambient mode (sidecarless)</strong> for Kubernetes, bridge VMs/monoliths with <strong>Istio WorkloadEntry</strong> (with <strong>SPIRE</strong> as the escape hatch for workloads that can't run a proxy), anchor a <strong>shared root CA in the existing Vault</strong>, and connect clusters with <strong>east-west gateways</strong>. Layer <strong>OAuth2/JWT</strong> on top for application-level authorization. Validate the overhead with the measurement POC in §6 before committing budget.
+    </div>
+
+    <p>The team's "performance issues" objection is real but <strong>misattributed</strong>: the cost is the <em>per-pod sidecar data path</em>, not the TLS crypto. Istio Ambient was built specifically to remove that cost — which is exactly why the next POC should <em>measure</em> sidecar vs. ambient rather than re-litigate the concern in the abstract.</p>
+  </div>
+
+  <!-- TOC -->
+  <div class="card">
+    <h2><span class="icon">≡</span> Contents</h2>
+    <div class="toc">
+      <p><a href="#layers">1. The three identity layers (options menu)</a></p>
+      <p><a href="#vs">2. mTLS vs OAuth2/JWT — not competitors</a></p>
+      <p><a href="#rootcause">3. Root cause of mTLS "performance issues"</a></p>
+      <p><a href="#scale">4. Making it work at enterprise scale</a></p>
+      <p><a href="#matrix">5. Decision matrix</a></p>
+      <p><a href="#poc">6. The measurement POC</a></p>
+      <p><a href="#target">7. Recommended target architecture</a></p>
+      <p><a href="#next">8. Next steps</a></p>
+    </div>
+  </div>
+
+  <!-- 1. LAYERS -->
+  <div class="card" id="layers">
+    <h2><span class="icon">▤</span> 1. The Three Identity Layers</h2>
+    <p>"Internal authentication" is not one decision — it is three layers that mature enterprises <strong>stack</strong> for defense in depth. Your POC already touches all three.</p>
+
+    <table>
+      <thead>
+        <tr><th>Layer</th><th>Question it answers</th><th>Standard options</th><th>Where you are today</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Transport identity</strong><br><span class="pill acc">mTLS / L4</span></td>
+          <td><em>Which workload</em> is calling, + encryption in transit</td>
+          <td>Istio sidecar mTLS · <strong>Istio Ambient (ztunnel)</strong> · Linkerd · Cilium (eBPF) · SPIFFE/SPIRE + library mTLS · cert-manager/Vault PKI</td>
+          <td><code>PeerAuthentication: STRICT</code> in <code>security/peer-auth.yaml</code></td>
+        </tr>
+        <tr>
+          <td><strong>Workload identity standard</strong><br><span class="pill acc">naming</span></td>
+          <td>A <em>portable name</em> for a workload across clusters / clouds / VMs</td>
+          <td><strong>SPIFFE</strong> (<code>spiffe://trust-domain/ns/…/sa/…</code>) · K8s projected SA tokens · Cloud Workload Identity Federation</td>
+          <td>Already emitting SPIFFE IDs in <code>authz-policy.yaml</code></td>
+        </tr>
+        <tr>
+          <td><strong>App / request identity</strong><br><span class="pill acc">token / L7</span></td>
+          <td><em>What</em> is the caller allowed to do (scopes, tenant, authZ)</td>
+          <td>OAuth2 client-credentials (Keycloak/Okta/Entra/Ping) · signed JWT · SPIFFE JWT-SVID — verified via <code>RequestAuthentication</code> + <code>AuthorizationPolicy</code></td>
+          <td>The <code>x-api-key</code> edge layer (north-south)</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="callout">
+      The same <code>spiffe://cluster.local/ns/infra/sa/poc-gateway-istio</code> principal already used in your <code>AuthorizationPolicy</code> <strong>is</strong> a SPIFFE identity. You are not starting from zero — you are formalizing what Istio already does into an enterprise standard.
+    </div>
+  </div>
+
+  <!-- 2. VS -->
+  <div class="card" id="vs">
+    <h2><span class="icon">⇄</span> 2. mTLS vs OAuth2 / JWT — Not Competitors</h2>
+    <p>The most common architecture confusion. They operate at different layers and answer different questions:</p>
+    <div class="grid2">
+      <div>
+        <h3>mTLS (transport)</h3>
+        <ul>
+          <li>Proves <strong>which workload</strong> connected (cryptographic peer identity).</li>
+          <li>Encrypts the channel automatically.</li>
+          <li>Transparent — apps need no code change in a mesh.</li>
+          <li>Weak at expressing <em>business</em> authorization (tenant, scopes, end-user).</li>
+        </ul>
+      </div>
+      <div>
+        <h3>OAuth2 / JWT (application)</h3>
+        <ul>
+          <li>Proves <strong>which app/tenant</strong> and <strong>what scopes</strong>.</li>
+          <li>Travels across any network, through gateways and queues.</li>
+          <li>Carries end-user / on-behalf-of context.</li>
+          <li>Does not by itself authenticate the transport peer or encrypt.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="callout ok">
+      <strong>Use both.</strong> mTLS = "are you a trusted workload?" → <code>PeerAuthentication</code>. JWT = "are you allowed to do this, as whom?" → <code>RequestAuthentication</code> + <code>AuthorizationPolicy</code>. Istio runs them side by side on the same request. The real choice is <em>how mTLS is delivered</em>, not mTLS-or-tokens.
+    </div>
+  </div>
+
+  <!-- 3. ROOT CAUSE -->
+  <div class="card" id="rootcause">
+    <h2><span class="icon">⚡</span> 3. Root Cause of mTLS "Performance Issues"</h2>
+    <p>On modern CPUs the TLS <em>crypto is effectively free</em> (AES-NI accelerates symmetric encryption). When teams say "mTLS is slow," the real cost is almost always one of the following — listed by typical impact in Istio classic:</p>
+
+    <table>
+      <thead><tr><th>#</th><th>Real cause</th><th>Why it hurts</th><th>Fix</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>1</td>
+          <td><strong>Sidecar data-path tax</strong> <span class="pill warn">the big one</span></td>
+          <td>Each hop becomes app → Envoy(out) → net → Envoy(in) → app: two extra proxy hops (~0.5–2&nbsp;ms p50, more at p99) plus a fixed <strong>~50–150&nbsp;MB RAM + CPU per pod</strong>. At thousands of pods the aggregate is the pain — and it is <em>sidecar</em> cost, not <em>mTLS</em> cost.</td>
+          <td><strong>Istio Ambient</strong>: per-node ztunnel, zero sidecars.</td>
+        </tr>
+        <tr>
+          <td>2</td>
+          <td><strong>Handshake churn</strong></td>
+          <td>Full handshakes use expensive asymmetric crypto — but only matter when connections are short-lived / not reused.</td>
+          <td>Keep-alive, HTTP/2 multiplexing, Envoy connection pooling, session resumption → amortizes to ~0.</td>
+        </tr>
+        <tr>
+          <td>3</td>
+          <td><strong>Telemetry / access logs / tracing</strong></td>
+          <td>High-cardinality Envoy stats and per-request logging frequently cost more than the TLS itself — and get blamed on mTLS.</td>
+          <td>Trim stats dimensions, sample tracing, disable per-request access logs in hot paths.</td>
+        </tr>
+        <tr>
+          <td>4</td>
+          <td><strong>CPU throttling</strong></td>
+          <td>Sidecars with tight CPU <code>limits</code> get throttled under load → tail-latency spikes misread as "mTLS is slow."</td>
+          <td>Right-size requests/limits; HPA on the proxy.</td>
+        </tr>
+        <tr>
+          <td>5</td>
+          <td><strong>Control-plane / cert rotation</strong></td>
+          <td>istiod pushing certs (SDS) and config at large scale.</td>
+          <td>Scale istiod, tune rotation, use ambient (far fewer proxies to push to).</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="callout ok">
+      <strong>The headline:</strong> the encryption is not the problem — the <em>sidecar</em> is. <strong>Istio Ambient mode</strong> moves L4 mTLS to a per-node <code>ztunnel</code> (no per-pod proxy) and adds L7 only via <code>waypoint</code> proxies where a namespace actually needs it. That is the engineered answer to your team's objection — and §6 measures it.
+    </div>
+  </div>
+
+  <!-- 4. SCALE -->
+  <div class="card" id="scale">
+    <h2><span class="icon">⊕</span> 4. Making It Work at Enterprise Scale</h2>
+
+    <h3>4.1 — Cross-cluster (multi-cluster mesh)</h3>
+    <p>The single non-negotiable enabler is a <strong>shared trust domain / common root CA</strong>: a workload in cluster B must trust a certificate minted in cluster A. With that in place:</p>
+    <ul>
+      <li><strong>Root of trust:</strong> use <strong>Vault PKI</strong> (you already run Vault in <code>vault/vault/</code>) as the root, feeding a per-cluster intermediate CA via <strong>cert-manager + istio-csr</strong>.</li>
+      <li><strong>Topology:</strong> <strong>Multi-Primary</strong> (an istiod per cluster, endpoints discovered across clusters) with dedicated <strong>East-West Gateways</strong>. Cross-cluster traffic rides the E-W gateway and mTLS extends end-to-end because of the shared root. This is how a K8s app reaches a K8s app on another cluster, encrypted and mutually authenticated.</li>
+    </ul>
+
+    <div class="flow"><pre>
+ Cluster A (on-prem)                         Cluster B (cloud)
+ ┌───────────────────────┐                   ┌───────────────────────┐
+ │ <span class="hl">svc-a</span> ── ztunnel ──┐    │   mTLS (shared root)  │  ┌── ztunnel ── <span class="hl">svc-b</span> │
+ │                  <span class="arrow">E-W GW</span> <span class="arrow">════════════════════</span> <span class="arrow">E-W GW</span>             │
+ └───────────────────────┘                   └───────────────────────┘
+            ▲                                            ▲
+            └──────── <span class="hl2">Vault PKI root  →  per-cluster intermediate (istio-csr)</span> ──┘
+    </pre></div>
+
+    <h3>4.2 — Monolith / VM (the "mixed indefinitely" requirement)</h3>
+    <ul>
+      <li><strong>Istio WorkloadEntry / VM mesh expansion:</strong> install istio-proxy on the VM; it joins the mesh, receives a SPIFFE SVID, and does mTLS with K8s services transparently. This is the bridge for monolith → microservices <em>during</em> migration — no app rewrite.</li>
+      <li><strong>SPIFFE/SPIRE escape hatch:</strong> SPIRE issues SVIDs to <em>any</em> workload (VM, bare metal, any cloud) and the app does library mTLS (or feeds a local Envoy). Most portable, survives even if you later change or drop the mesh. Use it where a proxy can't be installed.</li>
+    </ul>
+
+    <h3>4.3 — Honest alternatives to Istio</h3>
+    <table>
+      <thead><tr><th>Option</th><th>Strength</th><th>Watch-out</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Istio Ambient</strong> <span class="pill win">recommended</span></td><td>Sidecarless mTLS, strongest multi-cluster + L7 policy, you already run Istio gateway</td><td>Ambient is newer than sidecar mode; validate your version's GA status</td></tr>
+        <tr><td><strong>Linkerd</strong></td><td>Lightest Rust micro-proxy, simplest ops, automatic mTLS</td><td>Weaker multi-cluster + L7 policy story than Istio</td></tr>
+        <tr><td><strong>Cilium (eBPF)</strong></td><td>Kernel datapath, no per-pod proxy, SPIFFE-based, very fast</td><td>mTLS maturity newer; deep CNI commitment</td></tr>
+        <tr><td><strong>SPIRE + library mTLS</strong></td><td>Max portability, zero proxy overhead, any workload</td><td>Pushes work into app teams → conflicts with time-to-market</td></tr>
+        <tr><td><strong>OAuth2 client-creds only</strong></td><td>Simplest, network-agnostic, no mesh</td><td>No transport mutual-auth/encryption unless paired with TLS</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- 5. MATRIX -->
+  <div class="card" id="matrix">
+    <h2><span class="icon">▦</span> 5. Decision Matrix</h2>
+    <p>Scored 1–5 (5 = best) against your stated drivers. Weighted toward <strong>portability</strong> (hybrid multi-cloud) and <strong>ops</strong> (mixed estate, time-to-market).</p>
+    <table>
+      <thead>
+        <tr><th>Option</th><th class="num">Time-to-market</th><th class="num">Ops simplicity</th><th class="num">Security</th><th class="num">Portability</th><th class="num">VM/monolith fit</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><strong>Istio Ambient + SPIFFE</strong> <span class="pill win">pick</span></td><td class="num"><span class="score s4">4</span></td><td class="num"><span class="score s4">4</span></td><td class="num"><span class="score s5">5</span></td><td class="num"><span class="score s4">4</span></td><td class="num"><span class="score s4">4</span></td></tr>
+        <tr><td>Istio sidecar (today)</td><td class="num"><span class="score s4">4</span></td><td class="num"><span class="score s2">2</span></td><td class="num"><span class="score s5">5</span></td><td class="num"><span class="score s4">4</span></td><td class="num"><span class="score s3">3</span></td></tr>
+        <tr><td>Linkerd</td><td class="num"><span class="score s5">5</span></td><td class="num"><span class="score s5">5</span></td><td class="num"><span class="score s4">4</span></td><td class="num"><span class="score s3">3</span></td><td class="num"><span class="score s2">2</span></td></tr>
+        <tr><td>Cilium eBPF</td><td class="num"><span class="score s3">3</span></td><td class="num"><span class="score s4">4</span></td><td class="num"><span class="score s4">4</span></td><td class="num"><span class="score s3">3</span></td><td class="num"><span class="score s2">2</span></td></tr>
+        <tr><td>SPIRE + library mTLS</td><td class="num"><span class="score s2">2</span></td><td class="num"><span class="score s2">2</span></td><td class="num"><span class="score s5">5</span></td><td class="num"><span class="score s5">5</span></td><td class="num"><span class="score s5">5</span></td></tr>
+        <tr><td>OAuth2 client-creds only</td><td class="num"><span class="score s5">5</span></td><td class="num"><span class="score s4">4</span></td><td class="num"><span class="score s3">3</span></td><td class="num"><span class="score s5">5</span></td><td class="num"><span class="score s4">4</span></td></tr>
+      </tbody>
+    </table>
+    <div class="callout">
+      <strong>Why Ambient + SPIFFE wins for you:</strong> keeps your Istio investment, neutralizes the per-pod sidecar cost, gives a portable identity across on-prem + multi-cloud + VMs, and reuses Vault as the trust root. The one weakness — ambient maturity — is precisely what the POC de-risks.
+    </div>
+  </div>
+
+  <!-- 6. POC -->
+  <div class="card" id="poc">
+    <h2><span class="icon">▣</span> 6. The Measurement POC — Decide with Numbers</h2>
+    <p>You asked to <em>see the scale of the overhead</em> before committing. Reuse the existing <code>benchmark/</code> harness (<code>run-benchmark.sh</code> + k6 Job) and add an <strong>east-west</strong> path: k6 calling <code>backend-svc</code> directly inside the mesh, so we isolate service-to-service mTLS cost.</p>
+
+    <table>
+      <thead><tr><th>Scenario</th><th>Mesh config</th><th>What it isolates</th></tr></thead>
+      <tbody>
+        <tr><td><span class="pill">E0</span></td><td>Plaintext, no injection (<code>mtls: DISABLE</code>)</td><td>True baseline</td></tr>
+        <tr><td><span class="pill">E1</span></td><td>Sidecar injected, <code>mtls: STRICT</code></td><td>The cost the team complained about</td></tr>
+        <tr><td><span class="pill win">E2</span></td><td><strong>Ambient</strong> (ztunnel), mTLS</td><td>The proposed fix</td></tr>
+        <tr><td><span class="pill">E3</span></td><td>Ambient + waypoint (L7 <code>AuthorizationPolicy</code>)</td><td>Cost of adding L7 back selectively</td></tr>
+      </tbody>
+    </table>
+
+    <p>Capture not just latency but the <strong>per-pod footprint</strong> — the RAM/CPU delta is the real enterprise-scale story:</p>
+    <div class="metrics">
+      <div class="metric"><div class="val">p50/p95/p99</div><div class="lbl">latency per scenario</div></div>
+      <div class="metric"><div class="val">RPS</div><div class="lbl">throughput</div></div>
+      <div class="metric"><div class="val">MB/pod</div><div class="lbl">proxy memory: sidecar vs ztunnel</div></div>
+      <div class="metric"><div class="val">mCPU/pod</div><div class="lbl">proxy CPU under load</div></div>
+    </div>
+
+    <div class="callout warn">
+      <strong>Stretch (phase 2):</strong> a second kind cluster + east-west gateway + shared root from the existing Vault, to demonstrate cross-cluster mTLS end-to-end. Defer to keep the first cut fast.
+    </div>
+
+    <p style="margin-top:14px"><strong>Files touched</strong> (extend, don't replace):</p>
+    <pre class="code"><code>internal-auth-strategy.html              # this report
+hack/setup.sh                            # + ambient-profile opt-in, + 2nd-cluster opt-in
+benchmark/run-benchmark.sh               # + scenarios E0–E3
+benchmark/k6-script.js                   # parameterize east-west target
+api-governance/security/peer-auth.yaml   # DISABLE/STRICT variants per scenario
+mesh/ambient/                            # ztunnel/waypoint enablement + ns labels (new)</code></pre>
+  </div>
+
+  <!-- 7. TARGET -->
+  <div class="card" id="target">
+    <h2><span class="icon">◎</span> 7. Recommended Target Architecture</h2>
+    <div class="flow"><pre>
+ client ──<span class="hl">x-api-key / JWT</span>──▶ <span class="arrow">[ Istio Gateway ]</span>   (north-south: done in prior POC)
+                                     │
+                                     │  <span class="hl2">east-west: mTLS via ztunnel (Ambient)</span>
+              ┌──────────────────────┼───────────────────────┐
+              ▼                      ▼                       ▼
+        <span class="hl">svc-a</span> (K8s)            <span class="hl">svc-b</span> (K8s)            <span class="hl">monolith</span> (VM)
+        ztunnel mTLS           ztunnel mTLS          istio-proxy / SPIRE SVID
+              └──────── all identities are <span class="hl2">SPIFFE</span>, all certs chain to <span class="hl2">Vault PKI root</span> ───────┘
+
+   Layer 1  Transport : Ambient mTLS  (PeerAuthentication)        → "which workload"
+   Layer 2  Identity   : SPIFFE SVID   (Vault-rooted, cross-cloud) → "portable name"
+   Layer 3  App authZ  : OAuth2 / JWT  (RequestAuthentication)     → "what is it allowed to do"
+    </pre></div>
+  </div>
+
+  <!-- 8. NEXT -->
+  <div class="card" id="next">
+    <h2><span class="icon">→</span> 8. Next Steps</h2>
+    <ol>
+      <li><strong>Socialize this report</strong> with the team to replace the vague "mTLS is slow" objection with the §3 root-cause breakdown.</li>
+      <li><strong>Run the §6 POC</strong> (E0–E3) on the existing kind harness → produce a benchmark report mirroring <code>poc-benchmark-report.html</code> with the sidecar-vs-ambient latency and RAM/CPU deltas.</li>
+      <li><strong>Decide</strong> Ambient vs sidecar from the numbers; confirm the ambient version's GA status for your platform.</li>
+      <li><strong>Phase 2:</strong> shared Vault PKI root + cert-manager/istio-csr, second cluster + east-west gateway, VM WorkloadEntry bridge.</li>
+      <li><strong>Resolve open question:</strong> is the JWT/OAuth2 layer backed by the same IdP as today's <code>x-api-key</code> consumer provisioning (LeanFlowPro), or a separate enterprise IdP? This sets the <code>RequestAuthentication</code> issuer config.</li>
+    </ol>
+  </div>
+
+  <footer>
+    Internal Service-to-Service Authentication Strategy · Istio Distributed Gateway POC · 2026-05-31
+  </footer>
+
+</div>
+</body>
+</html>

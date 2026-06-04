@@ -1,0 +1,34 @@
+# authz-allow.yaml
+#
+# INTERFACE TEMPLATE — parameterised AuthorizationPolicy for service-to-service allow rules.
+# LeanFlowPro renders this when a PolicyAssignRequest of type "allow-source" is approved.
+#
+# Template variables:
+#   {{consumer}}         - consumer team name (e.g. team-payments)
+#   {{targetService}}    - app label of the protected backend (e.g. backend)
+#   {{targetNamespace}}  - namespace where the policy is applied
+#   {{sourcePrincipal}}  - SPIFFE principal of the allowed caller
+#                          format: cluster.local/ns/<namespace>/sa/<serviceaccount>
+
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: allow-{{consumer}}-to-{{targetService}}
+  namespace: {{targetNamespace}}
+  annotations:
+    istio-gw/managed-by: leanflowpro
+    istio-gw/policy-id: "{{policyId}}"
+    istio-gw/consumer: "{{consumer}}"
+spec:
+  selector:
+    matchLabels:
+      app: {{targetService}}
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals:
+              - "{{sourcePrincipal}}"
+      to:
+        - operation:
+            methods: ["GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"]

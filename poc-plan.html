@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Istio Distributed Gateway — POC Plan</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d27;
+    --surface2: #22263a;
+    --border: #2e3352;
+    --accent: #5b7fff;
+    --accent2: #a78bfa;
+    --green: #34d399;
+    --yellow: #fbbf24;
+    --red: #f87171;
+    --cyan: #22d3ee;
+    --text: #e2e8f0;
+    --text-muted: #94a3b8;
+    --code-bg: #0d1117;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 15px;
+    line-height: 1.75;
+    padding: 2rem 1rem;
+  }
+
+  .container { max-width: 980px; margin: 0 auto; }
+
+  /* ── Header ── */
+  .header {
+    background: linear-gradient(135deg, #1a1d27 0%, #1e2340 100%);
+    border: 1px solid var(--border);
+    border-left: 5px solid var(--accent);
+    border-radius: 0 12px 12px 0;
+    padding: 1.8rem 2rem;
+    margin-bottom: 2.5rem;
+  }
+  .header h1 { font-size: 1.75rem; font-weight: 700; color: #fff; }
+  .header .sub { color: var(--text-muted); margin-top: 0.4rem; font-size: 0.95rem; }
+  .pills { margin-top: 1rem; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+  .pill {
+    display: inline-block;
+    font-size: 0.75rem; font-weight: 600;
+    padding: 0.2rem 0.7rem;
+    border-radius: 20px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    border: 1px solid;
+  }
+  .pill-blue  { color: var(--accent);  border-color: var(--accent);  background: rgba(91,127,255,.1); }
+  .pill-green { color: var(--green);   border-color: var(--green);   background: rgba(52,211,153,.1); }
+  .pill-cyan  { color: var(--cyan);    border-color: var(--cyan);    background: rgba(34,211,238,.1); }
+  .pill-yel   { color: var(--yellow);  border-color: var(--yellow);  background: rgba(251,191,36,.1); }
+
+  /* ── Nav ── */
+  .toc {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1.2rem 1.5rem;
+    margin-bottom: 2.5rem;
+  }
+  .toc-title { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); margin-bottom: 0.7rem; }
+  .toc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.15rem 1.5rem; }
+  @media (max-width: 580px) { .toc-grid { grid-template-columns: 1fr; } }
+  .toc a { color: var(--accent); text-decoration: none; font-size: 0.9rem; }
+  .toc a:hover { text-decoration: underline; }
+  .toc-num { color: var(--text-muted); font-size: 0.8rem; margin-right: 0.35rem; }
+
+  /* ── Sections ── */
+  section { margin-bottom: 3rem; scroll-margin-top: 1rem; }
+  h2 {
+    font-size: 1.15rem; font-weight: 700; color: #fff;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 0.5rem; margin-bottom: 1.3rem;
+    display: flex; align-items: center; gap: 0.7rem;
+  }
+  .sec-num {
+    background: var(--accent); color: #fff;
+    font-size: 0.72rem; font-weight: 700;
+    width: 22px; height: 22px; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  h3 { font-size: 1rem; font-weight: 600; color: var(--accent2); margin: 1.4rem 0 0.6rem; }
+  h4 { font-size: 0.9rem; font-weight: 600; color: var(--yellow); margin: 1rem 0 0.4rem; }
+
+  p { margin-bottom: 0.8rem; }
+  ul, ol { padding-left: 1.5rem; margin-bottom: 0.8rem; }
+  li { margin: 0.3rem 0; }
+  strong { color: #fff; }
+
+  /* ── Code ── */
+  pre {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1rem 1.2rem;
+    overflow-x: auto;
+    font-family: "SF Mono", "Fira Code", Consolas, monospace;
+    font-size: 0.8rem;
+    line-height: 1.65;
+    color: #c9d1d9;
+    margin: 0.8rem 0;
+  }
+  code {
+    font-family: "SF Mono", "Fira Code", Consolas, monospace;
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 0.1rem 0.4rem;
+    font-size: 0.83em;
+    color: var(--accent2);
+  }
+  pre code { background: none; border: none; padding: 0; font-size: inherit; color: inherit; border-radius: 0; }
+
+  /* syntax hints */
+  .k  { color: #ff7b72; }  /* keyword  */
+  .s  { color: #a5d6ff; }  /* string   */
+  .c  { color: #8b949e; font-style: italic; } /* comment */
+  .n  { color: #79c0ff; }  /* number / bool */
+  .f  { color: #d2a8ff; }  /* function */
+  .t  { color: #ffa657; }  /* type / key */
+
+  /* ── Scope table ── */
+  .scope-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin: 1rem 0; }
+  @media (max-width: 580px) { .scope-grid { grid-template-columns: 1fr; } }
+  .scope-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    padding: 1rem 1.2rem;
+  }
+  .scope-card h4 { margin-top: 0; }
+  .scope-card ul { font-size: 0.87rem; margin-bottom: 0; }
+  .scope-card li::marker { color: var(--green); }
+  .scope-card.out li::marker { color: var(--red); }
+  .scope-card.out h4 { color: var(--red); }
+
+  /* ── File tree ── */
+  .tree {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1.2rem 1.5rem;
+    overflow-x: auto;
+  }
+  .tree pre { background: none; border: none; padding: 0; margin: 0; }
+  .tree .dir  { color: var(--accent); }
+  .tree .file { color: #c9d1d9; }
+  .tree .cmt  { color: #8b949e; font-style: italic; }
+
+  /* ── Flow box ── */
+  .flow {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1.2rem 1.5rem;
+    margin: 1rem 0;
+  }
+  .flow pre { background: none; border: none; padding: 0; margin: 0; font-size: 0.83rem; }
+
+  /* ── Table ── */
+  table { width: 100%; border-collapse: collapse; font-size: 0.87rem; margin: 1rem 0; }
+  th {
+    text-align: left;
+    background: var(--surface2);
+    color: var(--text-muted);
+    font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.06em;
+    padding: 0.55rem 0.9rem;
+    border-bottom: 1px solid var(--border);
+  }
+  td { padding: 0.55rem 0.9rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+  tr:nth-child(even) td { background: var(--surface); }
+
+  /* ── Callouts ── */
+  .note {
+    border-radius: 8px;
+    padding: 0.85rem 1.1rem;
+    margin: 1rem 0;
+    border-left: 4px solid;
+    font-size: 0.9rem;
+  }
+  .note strong { display: block; margin-bottom: 0.25rem; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.04em; }
+  .note.info  { background: #151e35; border-color: var(--accent);  }
+  .note.info  strong { color: var(--accent); }
+  .note.warn  { background: #2a1e0a; border-color: var(--yellow); }
+  .note.warn  strong { color: var(--yellow); }
+  .note.tip   { background: #0d2218; border-color: var(--green);  }
+  .note.tip   strong { color: var(--green); }
+
+  /* ── Steps ── */
+  .steps { counter-reset: step; display: flex; flex-direction: column; gap: 0.6rem; margin: 1rem 0; }
+  .step {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.8rem 1rem 0.8rem 3.5rem;
+    position: relative;
+    font-size: 0.9rem;
+  }
+  .step::before {
+    counter-increment: step;
+    content: counter(step);
+    position: absolute; left: 1rem; top: 50%; transform: translateY(-50%);
+    background: var(--accent); color: #fff;
+    width: 24px; height: 24px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 0.75rem; font-weight: 700;
+  }
+  .step code { font-size: 0.8em; }
+
+  /* ── Verify blocks ── */
+  .verify-list { display: flex; flex-direction: column; gap: 1rem; margin: 1rem 0; }
+  .verify-item {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .verify-header {
+    padding: 0.6rem 1rem;
+    background: var(--surface2);
+    display: flex; align-items: center; gap: 0.7rem;
+    font-size: 0.88rem; font-weight: 600;
+  }
+  .vbadge {
+    font-size: 0.7rem; font-weight: 700; padding: 0.15rem 0.55rem;
+    border-radius: 4px; text-transform: uppercase; letter-spacing: 0.04em;
+  }
+  .vbadge.pass { background: rgba(52,211,153,.2); color: var(--green); }
+  .vbadge.fail { background: rgba(248,113,113,.2); color: var(--red); }
+  .verify-item pre { border: none; border-radius: 0; margin: 0; }
+
+  hr { border: none; border-top: 1px solid var(--border); margin: 2.5rem 0; }
+  footer { text-align: center; color: var(--text-muted); font-size: 0.8rem; padding-bottom: 2rem; }
+</style>
+</head>
+<body>
+<div class="container">
+
+<!-- ── HEADER ── -->
+<div class="header">
+  <h1>Istio Distributed Gateway — POC Plan</h1>
+  <div class="sub">Prove <code>x-api-key</code> validation on Istio Gateway API (kind cluster) &amp; define the LeanFlowPro provisioning interface</div>
+  <div class="pills">
+    <span class="pill pill-blue">Istio Gateway API</span>
+    <span class="pill pill-green">Kind (local)</span>
+    <span class="pill pill-cyan">EnvoyFilter · Lua</span>
+    <span class="pill pill-yel">LeanFlowPro interface</span>
+  </div>
+</div>
+
+<!-- ── TOC ── -->
+<div class="toc">
+  <div class="toc-title">Contents</div>
+  <div class="toc-grid">
+    <div><a href="#context"><span class="toc-num">1</span>Context &amp; Goal</a></div>
+    <div><a href="#scope"><span class="toc-num">2</span>POC Scope</a></div>
+    <div><a href="#repo"><span class="toc-num">3</span>Repository Structure</a></div>
+    <div><a href="#apikey"><span class="toc-num">4</span>API Key Validation Design</a></div>
+    <div><a href="#gateway"><span class="toc-num">5</span>Gateway API Resources</a></div>
+    <div><a href="#security"><span class="toc-num">6</span>mTLS &amp; AuthorizationPolicy</a></div>
+    <div><a href="#interface"><span class="toc-num">7</span>LeanFlowPro Interface Contracts</a></div>
+    <div><a href="#setup"><span class="toc-num">8</span>Setup Script Steps</a></div>
+    <div><a href="#files"><span class="toc-num">9</span>Critical Files</a></div>
+    <div><a href="#verify"><span class="toc-num">10</span>Verification</a></div>
+  </div>
+</div>
+
+<!-- ── 1. CONTEXT ── -->
+<section id="context">
+  <h2><span class="sec-num">1</span> Context &amp; Goal</h2>
+  <p>
+    <strong>Kong</strong> (centralized gateway) and <strong>LeanFlowPro</strong> (API key governance &amp; SDLC provisioning)
+    are already running in production. No changes are needed there.
+  </p>
+  <p>
+    This POC proves the <strong>distributed gateway leg</strong> of the hybrid strategy:
+    Istio Gateway API controller validating <code>x-api-key</code> HTTP headers at the Envoy data plane,
+    completely independent of Kong.
+  </p>
+  <div class="note info">
+    <strong>Two deliverables</strong>
+    1. A <strong>runnable local POC</strong> on kind that demonstrates API key validation, mTLS, and AuthorizationPolicy.<br>
+    2. <strong>Documented interface contracts</strong> (JSON schemas + YAML templates) that define exactly how LeanFlowPro will provision keys and assign policies to Istio clusters in a future phase.
+  </div>
+</section>
+
+<!-- ── 2. SCOPE ── -->
+<section id="scope">
+  <h2><span class="sec-num">2</span> POC Scope</h2>
+  <div class="scope-grid">
+    <div class="scope-card">
+      <h4 style="color:var(--green)">In scope ✓</h4>
+      <ul>
+        <li>Istio Gateway API (GatewayClass → Gateway → HTTPRoute)</li>
+        <li><code>x-api-key</code> header validation via EnvoyFilter Lua</li>
+        <li>mTLS STRICT (PeerAuthentication)</li>
+        <li>AuthorizationPolicy: deny-all baseline + allow</li>
+        <li>Interface contracts: JSON schema + YAML templates</li>
+        <li>One-command kind cluster setup script</li>
+        <li>Verification test commands</li>
+      </ul>
+    </div>
+    <div class="scope-card out">
+      <h4>Out of scope ✗</h4>
+      <ul>
+        <li>LeanFlowPro integration / controller code</li>
+        <li>External vault sync (AWS SM, Azure KV)</li>
+        <li>Multi-cluster topology</li>
+        <li>Kong config changes</li>
+        <li>Production hardening / secret rotation</li>
+        <li>WASM filter (use Lua for POC simplicity)</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ── 3. REPO ── -->
+<section id="repo">
+  <h2><span class="sec-num">3</span> Repository Structure</h2>
+  <div class="tree">
+<pre><span class="dir">istio-gw/</span>
+├── <span class="dir">hack/</span>
+│   ├── <span class="file">setup.sh</span>           <span class="cmt"># kind create + Istio install + apply all manifests</span>
+│   └── <span class="file">teardown.sh</span>        <span class="cmt"># kind delete cluster</span>
+│
+├── <span class="dir">gateway/</span>
+│   ├── <span class="file">gatewayclass.yaml</span>  <span class="cmt"># GatewayClass  controllerName: istio.io/gateway-controller</span>
+│   ├── <span class="file">gateway.yaml</span>       <span class="cmt"># Gateway — HTTP :80 in poc namespace</span>
+│   └── <span class="file">httproute.yaml</span>     <span class="cmt"># HTTPRoute /api/** → backend-svc:8080</span>
+│
+├── <span class="dir">envoyfilter/</span>
+│   └── <span class="file">apikey-validation.yaml</span>  <span class="cmt"># Lua HTTP filter: validates x-api-key header</span>
+│
+├── <span class="dir">security/</span>
+│   ├── <span class="file">peer-auth.yaml</span>     <span class="cmt"># PeerAuthentication STRICT (namespace-wide mTLS)</span>
+│   └── <span class="file">authz-policy.yaml</span>  <span class="cmt"># deny-all + allow gateway → backend</span>
+│
+├── <span class="dir">samples/</span>
+│   ├── <span class="file">namespace.yaml</span>     <span class="cmt"># poc namespace with istio-injection=enabled</span>
+│   └── <span class="file">backend.yaml</span>       <span class="cmt"># httpbin deployment + ClusterIP Service</span>
+│
+├── <span class="dir">interface/</span>           <span class="cmt"># ← LeanFlowPro integration contract (key deliverable)</span>
+│   ├── <span class="dir">schemas/</span>
+│   │   ├── <span class="file">apikey-provision.json</span>  <span class="cmt"># JSON Schema: how LFP provisions a key</span>
+│   │   └── <span class="file">policy-assign.json</span>     <span class="cmt"># JSON Schema: how LFP assigns a policy</span>
+│   └── <span class="dir">templates/</span>
+│       ├── <span class="file">consumer-secret.yaml</span>   <span class="cmt"># k8s Secret LFP creates per consumer</span>
+│       ├── <span class="file">envoyfilter-keys.yaml</span>  <span class="cmt"># How the EnvoyFilter changes when a key is added</span>
+│       └── <span class="file">authz-policy.yaml</span>      <span class="cmt"># AuthorizationPolicy template for service allow</span>
+│
+└── <span class="file">README.md</span>              <span class="cmt"># Setup guide + test commands + interface docs</span></pre>
+  </div>
+</section>
+
+<!-- ── 4. API KEY ── -->
+<section id="apikey">
+  <h2><span class="sec-num">4</span> API Key Validation Design</h2>
+
+  <h3>Data plane flow</h3>
+  <div class="flow">
+<pre>
+[Client]
+  │  x-api-key: demo-key-001
+  ▼
+[Istio Gateway Pod — Envoy]
+  │  Lua HTTP filter runs:
+  │    1. Read x-api-key header
+  │    2. Lookup in allowed-keys map
+  │    3a. Missing / invalid → 401 Unauthorized  ──► [Client]
+  │    3b. Valid → pass through
+  ▼
+[HTTPRoute rule matches /api/**]
+  ▼
+[Backend Service — httpbin]
+  ▼
+[200 OK + response body]  ──► [Client]
+</pre>
+  </div>
+
+  <h3>Lua filter logic</h3>
+  <pre><span class="k">function</span> <span class="f">envoy_on_request</span>(request_handle)
+  <span class="k">local</span> key = request_handle:<span class="f">headers</span>():<span class="f">get</span>(<span class="s">"x-api-key"</span>)
+
+  <span class="c">-- Reject if header is absent</span>
+  <span class="k">if not</span> key <span class="k">then</span>
+    request_handle:<span class="f">respond</span>({[<span class="s">":status"</span>] = <span class="s">"401"</span>},
+      <span class="s">'{"error":"missing x-api-key header"}'</span>)
+    <span class="k">return</span>
+  <span class="k">end</span>
+
+  <span class="c">-- POC: allowed keys inline (rendered from ConfigMap at deploy time)</span>
+  <span class="c">-- Production: loaded from mounted k8s Secret via key-sync sidecar</span>
+  <span class="k">local</span> allowed = {
+    [<span class="s">"demo-key-001"</span>] = <span class="n">true</span>,
+    [<span class="s">"demo-key-002"</span>] = <span class="n">true</span>
+  }
+
+  <span class="k">if not</span> allowed[key] <span class="k">then</span>
+    request_handle:<span class="f">respond</span>({[<span class="s">":status"</span>] = <span class="s">"401"</span>},
+      <span class="s">'{"error":"invalid api key"}'</span>)
+    <span class="k">return</span>
+  <span class="k">end</span>
+<span class="k">end</span></pre>
+
+  <div class="note warn">
+    <strong>POC vs Production</strong>
+    In the POC, allowed keys are <strong>inline in the EnvoyFilter YAML</strong> — this is intentional to keep the POC dependency-free.
+    The production path (documented in <code>interface/templates/envoyfilter-keys.yaml</code>) replaces the inline table with keys loaded from a k8s Secret, updated by LeanFlowPro or ESO.
+  </div>
+
+  <h3>Why Lua (not WASM or ext_authz)?</h3>
+  <table>
+    <thead><tr><th>Option</th><th>Pro</th><th>Con</th><th>Decision</th></tr></thead>
+    <tbody>
+      <tr>
+        <td>Lua EnvoyFilter</td>
+        <td>Built into Envoy, no extra runtime, zero extra pods</td>
+        <td>Can't directly read k8s Secrets without a sidecar helper</td>
+        <td><strong style="color:var(--green)">Use for POC</strong></td>
+      </tr>
+      <tr>
+        <td>WASM filter</td>
+        <td>Richer logic, type-safe</td>
+        <td>Needs WASM runtime, extra build toolchain</td>
+        <td>Post-POC upgrade path</td>
+      </tr>
+      <tr>
+        <td>ext_authz sidecar</td>
+        <td>Full Secret access, arbitrary language</td>
+        <td>Extra Go/Python service + deployment to maintain</td>
+        <td>Consider if Lua limits are hit</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ── 5. GATEWAY ── -->
+<section id="gateway">
+  <h2><span class="sec-num">5</span> Gateway API Resources</h2>
+
+  <p>Uses <strong>Kubernetes Gateway API v1 (stable)</strong> — not legacy Istio Ingress or VirtualService CRDs.</p>
+
+  <div class="flow">
+<pre>
+GatewayClass (cluster-scoped)
+  controllerName: istio.io/gateway-controller
+         │
+         ▼
+Gateway  (namespace: poc)
+  listeners:
+    - name: http
+      port: 80
+      protocol: HTTP
+         │
+         ▼
+HTTPRoute  (namespace: poc)
+  parentRef: Gateway/poc-gateway
+  rules:
+    - matches: path prefix /api
+      backendRefs: backend-svc : 8080
+</pre>
+  </div>
+
+  <h3>Sample gateway.yaml</h3>
+  <pre><span class="t">apiVersion</span>: <span class="s">gateway.networking.k8s.io/v1</span>
+<span class="t">kind</span>: <span class="s">Gateway</span>
+<span class="t">metadata</span>:
+  <span class="t">name</span>: <span class="s">poc-gateway</span>
+  <span class="t">namespace</span>: <span class="s">poc</span>
+<span class="t">spec</span>:
+  <span class="t">gatewayClassName</span>: <span class="s">istio</span>
+  <span class="t">listeners</span>:
+    - <span class="t">name</span>: <span class="s">http</span>
+      <span class="t">port</span>: <span class="n">80</span>
+      <span class="t">protocol</span>: <span class="s">HTTP</span>
+      <span class="t">allowedRoutes</span>:
+        <span class="t">namespaces</span>:
+          <span class="t">from</span>: <span class="s">Same</span></pre>
+
+  <h3>Sample httproute.yaml</h3>
+  <pre><span class="t">apiVersion</span>: <span class="s">gateway.networking.k8s.io/v1</span>
+<span class="t">kind</span>: <span class="s">HTTPRoute</span>
+<span class="t">metadata</span>:
+  <span class="t">name</span>: <span class="s">api-route</span>
+  <span class="t">namespace</span>: <span class="s">poc</span>
+<span class="t">spec</span>:
+  <span class="t">parentRefs</span>:
+    - <span class="t">name</span>: <span class="s">poc-gateway</span>
+  <span class="t">rules</span>:
+    - <span class="t">matches</span>:
+        - <span class="t">path</span>:
+            <span class="t">type</span>: <span class="s">PathPrefix</span>
+            <span class="t">value</span>: <span class="s">/api</span>
+      <span class="t">backendRefs</span>:
+        - <span class="t">name</span>: <span class="s">backend-svc</span>
+          <span class="t">port</span>: <span class="n">8080</span></pre>
+</section>
+
+<!-- ── 6. SECURITY ── -->
+<section id="security">
+  <h2><span class="sec-num">6</span> mTLS &amp; AuthorizationPolicy</h2>
+
+  <div class="note tip">
+    <strong>Zero-trust baseline</strong>
+    The combination of STRICT mTLS + deny-all AuthorizationPolicy ensures no workload can communicate
+    unless explicitly allowed — even if they share the same namespace.
+  </div>
+
+  <h3>PeerAuthentication (mTLS STRICT)</h3>
+  <pre><span class="t">apiVersion</span>: <span class="s">security.istio.io/v1</span>
+<span class="t">kind</span>: <span class="s">PeerAuthentication</span>
+<span class="t">metadata</span>:
+  <span class="t">name</span>: <span class="s">default</span>
+  <span class="t">namespace</span>: <span class="s">poc</span>
+<span class="t">spec</span>:
+  <span class="t">mtls</span>:
+    <span class="t">mode</span>: <span class="s">STRICT</span>   <span class="c"># All pod-to-pod traffic must use mTLS</span></pre>
+
+  <h3>AuthorizationPolicy</h3>
+  <pre><span class="c"># 1. Deny everything by default</span>
+<span class="t">apiVersion</span>: <span class="s">security.istio.io/v1</span>
+<span class="t">kind</span>: <span class="s">AuthorizationPolicy</span>
+<span class="t">metadata</span>:
+  <span class="t">name</span>: <span class="s">deny-all</span>
+  <span class="t">namespace</span>: <span class="s">poc</span>
+<span class="t">spec</span>: {}   <span class="c"># empty spec = deny all</span>
+---
+<span class="c"># 2. Allow the Istio gateway to reach the backend</span>
+<span class="t">apiVersion</span>: <span class="s">security.istio.io/v1</span>
+<span class="t">kind</span>: <span class="s">AuthorizationPolicy</span>
+<span class="t">metadata</span>:
+  <span class="t">name</span>: <span class="s">allow-gateway-to-backend</span>
+  <span class="t">namespace</span>: <span class="s">poc</span>
+<span class="t">spec</span>:
+  <span class="t">selector</span>:
+    <span class="t">matchLabels</span>:
+      <span class="t">app</span>: <span class="s">backend</span>
+  <span class="t">action</span>: <span class="s">ALLOW</span>
+  <span class="t">rules</span>:
+    - <span class="t">from</span>:
+        - <span class="t">source</span>:
+            <span class="t">principals</span>:
+              - <span class="s">"cluster.local/ns/poc/sa/poc-gateway-istio"</span></pre>
+</section>
+
+<!-- ── 7. INTERFACE ── -->
+<section id="interface">
+  <h2><span class="sec-num">7</span> LeanFlowPro Interface Contracts</h2>
+  <p>
+    These contracts are the <strong>main integration deliverable</strong> of the POC.
+    They define exactly what LeanFlowPro needs to create/call in a future phase to wire up key provisioning
+    and policy assignment for Istio-governed clusters.
+  </p>
+
+  <h3>7.1 — Key Provisioning Schema</h3>
+  <p>File: <code>interface/schemas/apikey-provision.json</code></p>
+  <pre>{
+  <span class="t">"$schema"</span>: <span class="s">"https://json-schema.org/draft/2020-12/schema"</span>,
+  <span class="t">"title"</span>:   <span class="s">"APIKeyProvisionRequest"</span>,
+  <span class="t">"type"</span>:    <span class="s">"object"</span>,
+  <span class="t">"required"</span>: [<span class="s">"keyId"</span>, <span class="s">"hashedSecret"</span>, <span class="s">"consumer"</span>, <span class="s">"targetGateway"</span>],
+  <span class="t">"properties"</span>: {
+    <span class="t">"keyId"</span>:         { <span class="t">"type"</span>: <span class="s">"string"</span>, <span class="t">"description"</span>: <span class="s">"Unique key identifier"</span> },
+    <span class="t">"hashedSecret"</span>:  { <span class="t">"type"</span>: <span class="s">"string"</span>, <span class="t">"description"</span>: <span class="s">"bcrypt/PBKDF2 hash — never plaintext"</span> },
+    <span class="t">"consumer"</span>:      { <span class="t">"type"</span>: <span class="s">"string"</span>, <span class="t">"description"</span>: <span class="s">"e.g. team-payments"</span> },
+    <span class="t">"targetGateway"</span>: { <span class="t">"type"</span>: <span class="s">"string"</span>, <span class="t">"enum"</span>: [<span class="s">"centralized"</span>, <span class="s">"distributed"</span>, <span class="s">"both"</span>] },
+    <span class="t">"targetCluster"</span>: { <span class="t">"type"</span>: <span class="s">"string"</span>, <span class="t">"description"</span>: <span class="s">"k8s cluster name"</span> },
+    <span class="t">"policies"</span>:      { <span class="t">"type"</span>: <span class="s">"array"</span>, <span class="t">"items"</span>: { <span class="t">"type"</span>: <span class="s">"string"</span> } },
+    <span class="t">"expiresAt"</span>:     { <span class="t">"type"</span>: <span class="s">"string"</span>, <span class="t">"format"</span>: <span class="s">"date-time"</span> }
+  }
+}</pre>
+
+  <h3>7.2 — Policy Assignment Schema</h3>
+  <p>File: <code>interface/schemas/policy-assign.json</code></p>
+  <pre>{
+  <span class="t">"$schema"</span>: <span class="s">"https://json-schema.org/draft/2020-12/schema"</span>,
+  <span class="t">"title"</span>:   <span class="s">"PolicyAssignRequest"</span>,
+  <span class="t">"type"</span>:    <span class="s">"object"</span>,
+  <span class="t">"required"</span>: [<span class="s">"policyId"</span>, <span class="s">"type"</span>, <span class="s">"consumer"</span>],
+  <span class="t">"properties"</span>: {
+    <span class="t">"policyId"</span>:      { <span class="t">"type"</span>: <span class="s">"string"</span> },
+    <span class="t">"type"</span>:          { <span class="t">"type"</span>: <span class="s">"string"</span>, <span class="t">"enum"</span>: [<span class="s">"rate-limit"</span>, <span class="s">"allow-source"</span>, <span class="s">"deny-source"</span>] },
+    <span class="t">"consumer"</span>:      { <span class="t">"type"</span>: <span class="s">"string"</span> },
+    <span class="t">"targetService"</span>: { <span class="t">"type"</span>: <span class="s">"string"</span>, <span class="t">"description"</span>: <span class="s">"e.g. backend-svc.poc.svc.cluster.local"</span> },
+    <span class="t">"parameters"</span>:    {
+      <span class="t">"type"</span>: <span class="s">"object"</span>,
+      <span class="t">"description"</span>: <span class="s">"Policy-type specific fields (e.g. requestsPerMinute for rate-limit)"</span>
+    }
+  }
+}</pre>
+
+  <h3>7.3 — Consumer Secret Template</h3>
+  <p>File: <code>interface/templates/consumer-secret.yaml</code> — what LeanFlowPro creates per approved consumer</p>
+  <pre><span class="t">apiVersion</span>: <span class="s">v1</span>
+<span class="t">kind</span>: <span class="s">Secret</span>
+<span class="t">metadata</span>:
+  <span class="t">name</span>: <span class="s">consumer-{{keyId}}</span>
+  <span class="t">namespace</span>: <span class="s">poc</span>
+  <span class="t">labels</span>:
+    <span class="t">istio-gw/consumer</span>: <span class="s">"true"</span>
+    <span class="t">istio-gw/key-id</span>:   <span class="s">"{{keyId}}"</span>
+    <span class="t">istio-gw/consumer-name</span>: <span class="s">"{{consumer}}"</span>
+  <span class="t">annotations</span>:
+    <span class="t">istio-gw/expires-at</span>: <span class="s">"{{expiresAt}}"</span>
+<span class="t">type</span>: <span class="s">Opaque</span>
+<span class="t">data</span>:
+  <span class="t">api-key</span>: <span class="s">{{base64(hashedSecret)}}</span></pre>
+
+  <div class="note info">
+    <strong>Production wiring path (post-POC)</strong>
+    In Phase 3, LeanFlowPro creates the <code>consumer-secret.yaml</code> Secret via its GitOps push.
+    A small key-sync controller (or EnvoyFilter reload hook) watches Secrets with label
+    <code>istio-gw/consumer: "true"</code> and updates the EnvoyFilter's allowed-keys map, completing the provisioning loop.
+  </div>
+</section>
+
+<!-- ── 8. SETUP ── -->
+<section id="setup">
+  <h2><span class="sec-num">8</span> Setup Script Steps (<code>hack/setup.sh</code>)</h2>
+  <div class="steps">
+    <div class="step">Create kind cluster: <code>kind create cluster --name istio-gw-poc --config kind-config.yaml</code></div>
+    <div class="step">Install Gateway API CRDs (standard channel v1.2.x) from <code>kubernetes-sigs/gateway-api</code></div>
+    <div class="step">Install Istio minimal profile: <code>istioctl install --set profile=minimal -y</code></div>
+    <div class="step">Apply <code>samples/namespace.yaml</code> — creates <code>poc</code> namespace with <code>istio-injection=enabled</code></div>
+    <div class="step">Apply <code>gateway/</code> — GatewayClass, Gateway, HTTPRoute</div>
+    <div class="step">Apply <code>samples/backend.yaml</code> — httpbin deployment + Service</div>
+    <div class="step">Apply <code>envoyfilter/apikey-validation.yaml</code> — Lua API key filter</div>
+    <div class="step">Apply <code>security/</code> — PeerAuthentication STRICT + AuthorizationPolicy</div>
+    <div class="step">Print port-forward command and test curl examples</div>
+  </div>
+</section>
+
+<!-- ── 9. FILES ── -->
+<section id="files">
+  <h2><span class="sec-num">9</span> Critical Files to Create</h2>
+  <table>
+    <thead>
+      <tr><th>File</th><th>What it proves / defines</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>hack/setup.sh</code></td><td>Reproducible one-command POC spin-up</td></tr>
+      <tr><td><code>gateway/gatewayclass.yaml</code></td><td>Istio Gateway API — not legacy Ingress</td></tr>
+      <tr><td><code>gateway/gateway.yaml</code></td><td>Gateway resource on <code>poc</code> namespace, HTTP :80</td></tr>
+      <tr><td><code>gateway/httproute.yaml</code></td><td>HTTPRoute <code>/api/**</code> → backend</td></tr>
+      <tr><td><code>envoyfilter/apikey-validation.yaml</code></td><td>Core: <code>x-api-key</code> header validation at Envoy</td></tr>
+      <tr><td><code>security/peer-auth.yaml</code></td><td>mTLS STRICT enforcement namespace-wide</td></tr>
+      <tr><td><code>security/authz-policy.yaml</code></td><td>Deny-all baseline + gateway → backend allow</td></tr>
+      <tr><td><code>samples/namespace.yaml</code></td><td>poc namespace + sidecar injection label</td></tr>
+      <tr><td><code>samples/backend.yaml</code></td><td>httpbin backend for testing</td></tr>
+      <tr><td><code>interface/schemas/apikey-provision.json</code></td><td>LeanFlowPro key provisioning contract</td></tr>
+      <tr><td><code>interface/schemas/policy-assign.json</code></td><td>LeanFlowPro policy assignment contract</td></tr>
+      <tr><td><code>interface/templates/consumer-secret.yaml</code></td><td>k8s Secret template LFP creates per consumer</td></tr>
+      <tr><td><code>interface/templates/envoyfilter-keys.yaml</code></td><td>Shows EnvoyFilter diff when a key is added/removed</td></tr>
+      <tr><td><code>interface/templates/authz-policy.yaml</code></td><td>Parameterized AuthorizationPolicy for service allow</td></tr>
+      <tr><td><code>README.md</code></td><td>Setup guide + test commands + interface explanation</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ── 10. VERIFY ── -->
+<section id="verify">
+  <h2><span class="sec-num">10</span> Verification</h2>
+
+  <pre><span class="c"># First: port-forward the Istio gateway LoadBalancer service</span>
+kubectl port-forward <span class="k">-n</span> poc svc/poc-gateway-istio <span class="n">8080</span>:<span class="n">80</span></pre>
+
+  <div class="verify-list">
+
+    <div class="verify-item">
+      <div class="verify-header">
+        <span class="vbadge fail">401</span>
+        Test 1 — No API key (should be rejected)
+      </div>
+      <pre>curl -i http://localhost:8080/api/get
+
+<span class="c"># Expected:</span>
+HTTP/1.1 401 Unauthorized
+{"error":"missing x-api-key header"}</pre>
+    </div>
+
+    <div class="verify-item">
+      <div class="verify-header">
+        <span class="vbadge fail">401</span>
+        Test 2 — Wrong API key (should be rejected)
+      </div>
+      <pre>curl -i -H "x-api-key: bad-key-999" http://localhost:8080/api/get
+
+<span class="c"># Expected:</span>
+HTTP/1.1 401 Unauthorized
+{"error":"invalid api key"}</pre>
+    </div>
+
+    <div class="verify-item">
+      <div class="verify-header">
+        <span class="vbadge pass">200</span>
+        Test 3 — Valid API key (should pass through)
+      </div>
+      <pre>curl -i -H "x-api-key: demo-key-001" http://localhost:8080/api/get
+
+<span class="c"># Expected:</span>
+HTTP/1.1 200 OK
+{ "headers": { "X-Api-Key": "demo-key-001", ... } }</pre>
+    </div>
+
+    <div class="verify-item">
+      <div class="verify-header">
+        <span class="vbadge pass">mTLS</span>
+        Test 4 — Confirm STRICT mTLS is active
+      </div>
+      <pre>istioctl x describe pod $(kubectl get pod -n poc -l app=backend -o name | head -1) -n poc
+
+<span class="c"># Look for: mTLS: STRICT</span></pre>
+    </div>
+
+    <div class="verify-item">
+      <div class="verify-header">
+        <span class="vbadge fail">DENIED</span>
+        Test 5 — Direct pod-to-pod bypasses gateway (should be denied)
+      </div>
+      <pre>kubectl run -n poc test-bypass --image=curlimages/curl --rm -it -- \
+  curl http://backend-svc:8080/get
+
+<span class="c"># Expected: RBAC: access denied</span></pre>
+    </div>
+
+  </div>
+</section>
+
+<hr>
+<footer>Draft POC Plan · 2026-05-30 · LeanFlowPro integration is Phase 3 (post-POC)</footer>
+
+</div>
+</body>
+</html>

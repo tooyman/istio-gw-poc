@@ -1,0 +1,115 @@
+# Option A — Lua EnvoyFilter with external key-validator service
+# ─────────────────────────────────────────────────────────────
+# Architecture:
+#   [Envoy Lua Filter]
+#       ↓  httpCall (sync)
+#   [key-validator svc :8080]
+#       ↓  reads mounted Secret
+#   [infra/gateway-consumer-keys]  ← synced by ESO from Vault
+#
+# Benefits vs inline approach:
+#   • Keys never live in Envoy config — zero-touch rotation via ESO refresh
+#   • key-validator can add caching, audit logging, expiry checks
+#   • Independently deployable and testable
+#   • Lua stays thin — just the interceptor, not the business logic
+#
+# x-consumer-id header is added to every passing request so backends can
+# see the verified consumer identity without re-validating.
+apiVersion: networking.istio.io/v1alpha3
+kind: EnvoyFilter
+metadata:
+  name: apikey-validation-lua
+  namespace: infra
+spec:
+  workloadSelector:
+    labels:
+      gateway.networking.k8s.io/gateway-name: poc-gateway
+
+  configPatches:
+    - applyTo: HTTP_FILTER
+      match:
+        context: GATEWAY
+        listener:
+          portNumber: 80
+          filterChain:
+            filter:
+              name: envoy.filters.network.http_connection_manager
+              subFilter:
+                name: envoy.filters.http.router
+      patch:
+        operation: INSERT_BEFORE
+        value:
+          name: envoy.filters.http.lua
+          typed_config:
+            "@type": type.googleapis.com/envoy.extensions.filters.http.lua.v3.Lua
+            inline_code: |
+              -- ─────────────────────────────────────────────────────────────
+              -- API Key Validation — Option A (Lua + key-validator service)
+              -- ─────────────────────────────────────────────────────────────
+              -- Keys are never stored here. The key-validator service reads
+              -- from a k8s Secret that ESO keeps in sync with Vault.
+              -- ─────────────────────────────────────────────────────────────
+
+              local VALIDATOR_CLUSTER  = "outbound|8080||key-validator.infra.svc.cluster.local"
+              local VALIDATOR_AUTHORITY = "key-validator.infra.svc.cluster.local"
+              local TIMEOUT_MS         = 5000
+
+              function envoy_on_request(request_handle)
+                local key = request_handle:headers():get("x-api-key")
+
+                -- ── 1. Reject missing key immediately (no upstream call needed)
+                if not key or key == "" then
+                  request_handle:respond(
+                    { [":status"]      = "401",
+                      ["content-type"] = "application/json" },
+                    '{"error":"missing x-api-key header","hint":"include x-api-key in your request"}'
+                  )
+                  return
+                end
+
+                -- ── 2. Call key-validator service
+                local ok, response_headers, response_body = pcall(function()
+                  return request_handle:httpCall(
+                    VALIDATOR_CLUSTER,
+                    {
+                      [":method"]        = "POST",
+                      [":path"]          = "/validate",
+                      [":authority"]     = VALIDATOR_AUTHORITY,
+                      ["x-api-key"]      = key,
+                      ["content-length"] = "0"
+                    },
+                    "",           -- empty body
+                    TIMEOUT_MS
+                  )
+                end)
+
+                -- ── 3. Handle call failure (validator unavailable)
+                if not ok then
+                  request_handle:logErr("key-validator call failed: " .. tostring(response_headers))
+                  request_handle:respond(
+                    { [":status"]      = "503",
+                      ["content-type"] = "application/json" },
+                    '{"error":"key validation service unavailable"}'
+                  )
+                  return
+                end
+
+                local status = response_headers[":status"]
+
+                -- ── 4. Key rejected by validator
+                if status ~= "200" then
+                  request_handle:respond(
+                    { [":status"]      = "401",
+                      ["content-type"] = "application/json" },
+                    '{"error":"invalid api key"}'
+                  )
+                  return
+                end
+
+                -- ── 5. Valid key — extract consumer name and stamp the request
+                -- response_body: {"consumer":"mobile-app"}
+                local consumer = response_body:match('"consumer"%s*:%s*"([^"]+)"')
+                if consumer then
+                  request_handle:headers():replace("x-consumer-id", consumer)
+                end
+              end

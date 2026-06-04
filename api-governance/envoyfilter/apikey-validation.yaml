@@ -1,0 +1,64 @@
+apiVersion: networking.istio.io/v1alpha3
+kind: EnvoyFilter
+metadata:
+  name: apikey-validation
+  namespace: infra
+  annotations:
+    # post-POC: this resource will be owned and patched by the LeanFlowPro key-sync controller.
+    # The allowed-keys table will be populated from consumer Secrets labelled istio-gw/consumer=true.
+    istio-gw/managed-by: manual-poc
+spec:
+  # Target the Istio-auto-deployed gateway pod for poc-gateway
+  workloadSelector:
+    labels:
+      gateway.networking.k8s.io/gateway-name: poc-gateway
+
+  configPatches:
+    - applyTo: HTTP_FILTER
+      match:
+        context: GATEWAY
+        listener:
+          portNumber: 80
+          filterChain:
+            filter:
+              name: envoy.filters.network.http_connection_manager
+              subFilter:
+                name: envoy.filters.http.router
+      patch:
+        operation: INSERT_BEFORE
+        value:
+          name: envoy.filters.http.lua
+          typed_config:
+            "@type": type.googleapis.com/envoy.extensions.filters.http.lua.v3.Lua
+            inline_code: |
+              --
+              -- API key validation filter
+              --
+              -- POC: allowed keys are hardcoded inline.
+              -- Production path: the key-sync controller (see interface/templates/envoyfilter-delta.yaml)
+              -- watches Secrets labelled istio-gw/consumer=true and patches this table.
+              --
+              local allowed = {
+                ["demo-key-001"] = true,  -- consumer: demo-team-a
+                ["demo-key-002"] = true   -- consumer: demo-team-b
+              }
+
+              function envoy_on_request(request_handle)
+                local key = request_handle:headers():get("x-api-key")
+
+                if not key then
+                  request_handle:respond(
+                    { [":status"] = "401",
+                      ["content-type"] = "application/json" },
+                    '{"error":"missing x-api-key header"}')
+                  return
+                end
+
+                if not allowed[key] then
+                  request_handle:respond(
+                    { [":status"] = "401",
+                      ["content-type"] = "application/json" },
+                    '{"error":"invalid api key"}')
+                  return
+                end
+              end

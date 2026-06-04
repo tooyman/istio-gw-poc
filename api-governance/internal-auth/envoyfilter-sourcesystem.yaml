@@ -1,0 +1,206 @@
+# sourcesystem derivation — micro-gateway, east-west / internal auth
+# ─────────────────────────────────────────────────────────────────────────────
+# This is the Kong-parity filter for the decentralized micro-gateway: validate
+# the caller → derive "who" → stamp a TRUSTED `sourcesystem` header. It extends
+# option-b-lua-hash (which stamped `x-consumer-id` from an API key) with THREE
+# comparable derivation sources, tried in order of identity strength:
+#
+#   (A) mTLS client cert  → URI SAN / SPIFFE id        (strongest: cryptographic peer)
+#   (B) verified JWT       → client_id / azp / sub claim (portable, end-to-end)
+#   (C) API key            → sha256 → KEY_TABLE          (parity with today's Kong)
+#
+# ANTI-SPOOF (mandatory): the client-supplied `sourcesystem` is REMOVED before
+# anything is derived, so a caller can never forge a trusted identity.
+#
+# JWT TRUST MODEL: this filter NEVER verifies the JWT signature. Istio
+# RequestAuthentication (Envoy jwt_authn) runs BEFORE this Lua filter and
+# verifies + publishes the claims into dynamic metadata. Lua only consumes the
+# already-trusted result. A Lua base64 decode would read claims WITHOUT checking
+# the signature — that is the confused-deputy trap, so we don't do it.
+#
+# Placement: INSERT_BEFORE the router subfilter puts Lua late in the chain, after
+# jwt_authn. Pair with api-governance/internal-auth/request-authentication.yaml.
+#
+# DO NOT apply simultaneously with option-a / option-b N-S key filters — this one
+# supersedes them for the east-west gateway.
+apiVersion: networking.istio.io/v1alpha3
+kind: EnvoyFilter
+metadata:
+  name: sourcesystem-derivation
+  namespace: infra
+  annotations:
+    istio-gw/phase: "east-west / internal auth"
+    istio-gw/derives: "mTLS-SAN | JWT-claim | API-key"
+spec:
+  workloadSelector:
+    labels:
+      gateway.networking.k8s.io/gateway-name: poc-gateway
+
+  configPatches:
+    - applyTo: HTTP_FILTER
+      match:
+        context: GATEWAY
+        listener:
+          filterChain:
+            filter:
+              name: envoy.filters.network.http_connection_manager
+              subFilter:
+                name: envoy.filters.http.router
+      patch:
+        operation: INSERT_BEFORE
+        value:
+          name: envoy.filters.http.lua
+          typed_config:
+            "@type": type.googleapis.com/envoy.extensions.filters.http.lua.v3.Lua
+            inline_code: |
+              -- ──────────────────────────────────────────────────────────────
+              -- Pure-Lua SHA256 for LuaJIT (needed only by the API-key path).
+              -- ──────────────────────────────────────────────────────────────
+              local bit = require("bit")
+              local band, bor, bxor, bnot = bit.band, bit.bor, bit.bxor, bit.bnot
+              local rshift, lshift = bit.rshift, bit.lshift
+              local function ror32(x, n) return bor(rshift(x,n), lshift(x,32-n)) end
+              local function mask32(x)   return band(x, 0xffffffff) end
+
+              local SHA256_K = {
+                0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,
+                0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+                0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,
+                0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+                0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,
+                0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+                0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,
+                0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+                0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,
+                0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+                0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,
+                0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+                0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,
+                0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+                0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,
+                0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2,
+              }
+
+              local function sha256hex(msg)
+                local H = {
+                  0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,
+                  0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19,
+                }
+                local msg_len = #msg
+                msg = msg .. "\x80"
+                while #msg % 64 ~= 56 do msg = msg .. "\0" end
+                for _ = 1, 4 do msg = msg .. "\0" end   -- upper 32 bits: always 0
+                local bits = msg_len * 8
+                for i = 3, 0, -1 do
+                  msg = msg .. string.char(band(rshift(bits, i*8), 0xff))
+                end
+                for chunk = 1, #msg, 64 do
+                  local w = {}
+                  for i = 0, 15 do
+                    local j = chunk + i*4
+                    local b1,b2,b3,b4 = string.byte(msg,j,j+3)
+                    w[i+1] = bor(bor(bor(lshift(b1,24),lshift(b2,16)),lshift(b3,8)),b4)
+                  end
+                  for i = 17, 64 do
+                    local s0 = bxor(ror32(w[i-15],7), bxor(ror32(w[i-15],18), rshift(w[i-15],3)))
+                    local s1 = bxor(ror32(w[i-2],17), bxor(ror32(w[i-2],19),  rshift(w[i-2],10)))
+                    w[i] = mask32(w[i-16] + s0 + w[i-7] + s1)
+                  end
+                  local a,b,c,d,e,f,g,h = H[1],H[2],H[3],H[4],H[5],H[6],H[7],H[8]
+                  for i = 1, 64 do
+                    local S1  = bxor(ror32(e,6),  bxor(ror32(e,11),  ror32(e,25)))
+                    local ch  = bxor(band(e,f),   band(mask32(bnot(e)),g))
+                    local t1  = mask32(h + S1 + ch + SHA256_K[i] + w[i])
+                    local S0  = bxor(ror32(a,2),  bxor(ror32(a,13),  ror32(a,22)))
+                    local maj = bxor(band(a,b),   bxor(band(a,c),    band(b,c)))
+                    local t2  = mask32(S0 + maj)
+                    h=g; g=f; f=e; e=mask32(d+t1)
+                    d=c; c=b; b=a; a=mask32(t1+t2)
+                  end
+                  H[1]=mask32(H[1]+a); H[2]=mask32(H[2]+b)
+                  H[3]=mask32(H[3]+c); H[4]=mask32(H[4]+d)
+                  H[5]=mask32(H[5]+e); H[6]=mask32(H[6]+f)
+                  H[7]=mask32(H[7]+g); H[8]=mask32(H[8]+h)
+                end
+                -- bit.tohex emits 8 lowercase hex chars and handles LuaJIT's
+                -- signed 32-bit words correctly. (string.format("%08x", w)
+                -- sign-extends a negative word to ffffffff…, corrupting the digest.)
+                local tohex = bit.tohex
+                return tohex(H[1])..tohex(H[2])..tohex(H[3])..tohex(H[4])
+                     ..tohex(H[5])..tohex(H[6])..tohex(H[7])..tohex(H[8])
+              end
+
+              -- ──────────────────────────────────────────────────────────────
+              -- Derivation tables (managed externally in production).
+              --   KEY_TABLE        : sha256hex(api-key) → system   (key-sync CronJob)
+              --   SPIFFE_TO_SYSTEM : URI SAN → system              (PKI / registry)
+              -- ──────────────────────────────────────────────────────────────
+              local KEY_TABLE = {
+                -- sha256("mbl-prod-a1b2c3") → mobile-app
+                ["4062a459ec6878c34a492e189b74c2a4186fb700bf513242b84c742335ca0d5f"] = "mobile-app",
+                -- sha256("tll-prod-x9y8z7") → teller-app
+                ["c127336dfbef22383a90ab03700ba25702fcb57f0e2d455f941dda4c7707a6f1"] = "teller-app",
+              }
+              local SPIFFE_TO_SYSTEM = {
+                ["spiffe://onprem.td/ns/payments/sa/app-c"] = "app-c",
+                ["spiffe://onprem.td/ns/payments/sa/app-d"] = "app-d",
+              }
+
+              local function deny(h, code, msg)
+                h:respond({[":status"]=code, ["content-type"]="application/json"},
+                          '{"error":"'..msg..'"}')
+              end
+
+              function envoy_on_request(h)
+                local hdr = h:headers()
+
+                -- ANTI-SPOOF: strip any client-supplied value FIRST, every path.
+                hdr:remove("sourcesystem")
+                hdr:remove("sourcesystem-via")
+
+                -- (A) mTLS client cert → URI SAN / SPIFFE id ──────────────────
+                local ssl = h:streamInfo():downstreamSslConnection()
+                if ssl ~= nil and ssl:peerCertificatePresented() then
+                  local sans = ssl:uriSanPeerCertificate()
+                  local san  = sans and sans[1]
+                  if san then
+                    hdr:add("sourcesystem", SPIFFE_TO_SYSTEM[san] or san)
+                    hdr:add("sourcesystem-via", "mtls")
+                    return
+                  end
+                end
+
+                -- (B) verified JWT (jwt_authn ran first) → claim ──────────────
+                local md = h:streamInfo():dynamicMetadata():get("envoy.filters.http.jwt_authn")
+                if md ~= nil then
+                  -- Provider key name is Istio-internal; scan values instead of
+                  -- hardcoding it. Take the first claim set that names a caller.
+                  local who
+                  for _, claims in pairs(md) do
+                    if type(claims) == "table" then
+                      who = claims["client_id"] or claims["azp"] or claims["sub"]
+                      if who then break end
+                    end
+                  end
+                  if who then
+                    hdr:add("sourcesystem", who)
+                    hdr:add("sourcesystem-via", "jwt")
+                    return
+                  end
+                end
+
+                -- (C) API key → sha256 → KEY_TABLE ────────────────────────────
+                local key = hdr:get("x-api-key")
+                if key and key ~= "" then
+                  local sys = KEY_TABLE[sha256hex(key)]
+                  if sys then
+                    hdr:add("sourcesystem", sys)
+                    hdr:add("sourcesystem-via", "apikey")
+                    return
+                  end
+                  return deny(h, "401", "invalid api key")
+                end
+
+                -- Nothing usable presented.
+                return deny(h, "401", "no verified identity: present mTLS cert, JWT, or x-api-key")
+              end

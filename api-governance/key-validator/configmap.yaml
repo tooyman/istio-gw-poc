@@ -1,0 +1,141 @@
+# The key-validator source code is injected via ConfigMap.
+# This avoids needing a custom Docker build for the POC.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: key-validator-src
+  namespace: infra
+data:
+  server.py: |
+    #!/usr/bin/env python3
+    """
+    Key Validator Service
+    ─────────────────────
+    Reads consumer API keys from a mounted k8s Secret (synced by ESO from Vault).
+
+    Secret layout (one file per consumer):
+      /etc/consumer-keys/mobile-app  → "mbl-prod-a1b2c3"
+      /etc/consumer-keys/teller-app  → "tll-prod-x9y8z7"
+
+    Builds reverse lookup:
+      "mbl-prod-a1b2c3" → "mobile-app"
+      "tll-prod-x9y8z7" → "teller-app"
+
+    Endpoints:
+      POST /validate   x-api-key header → 200 {"consumer":"..."} or 403 {"error":"..."}
+      GET  /health     → 200 ok
+      GET  /consumers  → 200 list of consumer names (no key values exposed)
+    """
+    import os
+    import json
+    import logging
+    import time
+    from http.server import HTTPServer, BaseHTTPRequestHandler
+
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(message)s"
+    )
+
+    KEYS_DIR        = os.environ.get("KEYS_DIR", "/etc/consumer-keys")
+    RELOAD_INTERVAL = int(os.environ.get("RELOAD_INTERVAL", "30"))  # seconds
+    PORT            = int(os.environ.get("PORT", "8080"))
+
+
+    class KeyStore:
+        """Thread-safe key store with periodic reload from mounted Secret."""
+
+        def __init__(self, keys_dir: str):
+            self._keys_dir  = keys_dir
+            self._store     = {}   # api-key-value → consumer-name
+            self._last_load = 0.0
+            self.reload()
+
+        def reload(self):
+            store = {}
+            try:
+                for fname in os.listdir(self._keys_dir):
+                    # Skip Kubernetes internal dotfiles (..data, ..2024_...)
+                    if fname.startswith("."):
+                        continue
+                    fpath = os.path.join(self._keys_dir, fname)
+                    if not os.path.isfile(fpath):
+                        continue
+                    key_value = open(fpath).read().strip()
+                    if key_value:
+                        store[key_value] = fname   # api-key → consumer-name
+            except Exception as exc:
+                logging.error(f"reload failed: {exc}")
+                return
+
+            self._store     = store
+            self._last_load = time.time()
+            logging.info(
+                f"Loaded {len(store)} consumer key(s): {sorted(store.values())}"
+            )
+
+        def _maybe_reload(self):
+            if time.time() - self._last_load > RELOAD_INTERVAL:
+                self.reload()
+
+        def validate(self, api_key: str):
+            """Return consumer name or None."""
+            self._maybe_reload()
+            return self._store.get(api_key)
+
+        @property
+        def consumers(self):
+            self._maybe_reload()
+            return sorted(self._store.values())
+
+
+    key_store = KeyStore(KEYS_DIR)
+
+
+    class Handler(BaseHTTPRequestHandler):
+
+        def do_POST(self):
+            if self.path != "/validate":
+                self._send(404, {"error": "not found"})
+                return
+
+            api_key  = self.headers.get("x-api-key", "")
+            consumer = key_store.validate(api_key)
+
+            if consumer:
+                self._send(200, {"consumer": consumer})
+                logging.info(
+                    f"ALLOW key=***{api_key[-4:] if len(api_key) >= 4 else '****'} "
+                    f"consumer={consumer}"
+                )
+            else:
+                self._send(403, {"error": "invalid api key"})
+                logging.warning(
+                    f"DENY  key=***{api_key[-4:] if len(api_key) >= 4 else '????'}"
+                )
+
+        def do_GET(self):
+            if self.path == "/health":
+                self._send(200, {"status": "ok", "consumers": len(key_store.consumers)})
+            elif self.path == "/consumers":
+                # Returns consumer names only — never exposes key values
+                self._send(200, {"consumers": key_store.consumers})
+            else:
+                self._send(404, {"error": "not found"})
+
+        def _send(self, status: int, body: dict):
+            payload = json.dumps(body).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def log_message(self, fmt, *args):
+            pass   # handled manually above
+
+
+    if __name__ == "__main__":
+        logging.info(f"Key validator starting on :{PORT}, keys_dir={KEYS_DIR}")
+        server = HTTPServer(("0.0.0.0", PORT), Handler)
+        server.serve_forever()

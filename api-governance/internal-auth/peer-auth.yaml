@@ -1,0 +1,25 @@
+# De-mesh the security layer — PeerAuthentication PERMISSIVE.
+# ─────────────────────────────────────────────────────────────────────────────
+# The north-south POC used PeerAuthentication STRICT + per-workload
+# AuthorizationPolicy: that is the *service-mesh* posture (every pod-to-pod hop
+# carries a sidecar-issued SVID). The micro-gateway model drops the sidecar data
+# path, so mesh-wide STRICT no longer applies.
+#
+# Replacement posture:
+#   • trust is enforced at the gateway (mTLS pipe + JWT/key identity), and
+#   • intra-cluster pod-to-pod traffic is bounded by NetworkPolicy (see
+#     networkpolicy.yaml) — "cluster = trust zone".
+#
+# PERMISSIVE (not absent) keeps mTLS *available* for any workload that opts in
+# (crown-jewel library mTLS, or a future per-cluster Ambient rollout) without
+# forcing a sidecar on everything.
+#
+# Supersedes api-governance/security/peer-auth.yaml for the east-west gateway.
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: default
+  namespace: team-payments
+spec:
+  mtls:
+    mode: PERMISSIVE

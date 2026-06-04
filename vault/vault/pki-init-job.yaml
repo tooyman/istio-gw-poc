@@ -1,0 +1,70 @@
+# Vault PKI — issue the micro-gateway's mTLS certs.
+# ─────────────────────────────────────────────────────────────────────────────
+# "Certs secure the pipe": only the gateways (and peer gateways/clients) need
+# certs — tens, not thousands, and NO mesh CA machinery. This job enables a PKI
+# secrets engine in the existing dev Vault, creates a root CA + a gateway role,
+# issues a server cert for the gateway, and prints the materials to wire into the
+# gw-server-cert / gw-client-ca Secrets used by gateway-mtls-listener.yaml.
+#
+# Trust domain model = one root CA per environment (on-prem / AWS / Azure). For
+# cross-environment gateway-to-gateway, federate by trusting each environment's
+# root in the peer's gw-client-ca bundle (or via SPIFFE federation).
+#
+# Run AFTER setup-vault-eso.sh (Vault is up). Dev Vault only — prod uses a real
+# Vault PKI with proper TTLs, intermediates, and CRL/OCSP.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: vault-pki-init
+  namespace: vault
+spec:
+  backoffLimit: 5
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: vault-pki-init
+          image: hashicorp/vault:1.17
+          env:
+            - name: VAULT_ADDR
+              value: "http://vault.vault.svc.cluster.local:8200"
+            - name: VAULT_TOKEN
+              value: "root"
+          command:
+            - sh
+            - -c
+            - |
+              set -e
+              echo "Waiting for Vault..."
+              until vault status 2>/dev/null; do sleep 2; done
+
+              echo "Enabling PKI engine at pki/ ..."
+              vault secrets enable -path=pki pki 2>/dev/null || echo "pki already enabled"
+              vault secrets tune -max-lease-ttl=87600h pki
+
+              echo "Generating on-prem root CA (trust domain: onprem.td)..."
+              vault write -field=certificate pki/root/generate/internal \
+                common_name="onprem.td root" \
+                issuer_name="onprem-root" \
+                ttl=87600h > /tmp/ca.crt
+
+              echo "Creating gateway role..."
+              vault write pki/roles/micro-gateway \
+                allowed_domains="onprem.td,svc.cluster.local" \
+                allow_subdomains=true \
+                allow_any_name=true \
+                allowed_uri_sans="spiffe://onprem.td/*" \
+                max_ttl=720h
+
+              echo "Issuing gateway server cert (with SPIFFE URI SAN)..."
+              vault write pki/issue/micro-gateway \
+                common_name="poc-gateway.infra.svc.cluster.local" \
+                uri_sans="spiffe://onprem.td/ns/infra/sa/poc-gateway" \
+                ttl=720h
+
+              echo ""
+              echo "── CA cert (use for gw-client-ca Secret, key ca.crt) ──"
+              cat /tmp/ca.crt
+              echo ""
+              echo "PKI init complete. Wire the issued tls.crt/tls.key into the"
+              echo "gw-server-cert Secret and ca.crt into gw-client-ca."

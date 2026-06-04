@@ -1,0 +1,43 @@
+# Require + verify client certs on the gateway :443 listener.
+# ─────────────────────────────────────────────────────────────────────────────
+# Enables mutual-TLS termination WITHOUT the Gateway API experimental channel.
+# Pairs with gateway-mtls-listener.yaml (which adds the :443 Terminate listener
+# with the server cert). This filter MERGE-patches the listener's
+# DownstreamTlsContext that Istio generated from the Gateway API certificateRefs,
+# turning on client-cert verification against a trusted CA.
+#
+# The CA is INLINED here. hack/setup-ew-mtls.sh substitutes __TRUSTED_CA_PEM__
+# with the generated CA. For production, issue from Vault PKI and prefer an SDS
+# secret over an inline CA.
+#
+# Once a client cert is verified, the sourcesystem filter (path A) reads its
+# URI-SAN via streamInfo():downstreamSslConnection():uriSanPeerCertificate().
+apiVersion: networking.istio.io/v1alpha3
+kind: EnvoyFilter
+metadata:
+  name: gw-mtls-require-client-cert
+  namespace: infra
+  annotations:
+    istio-gw/phase: "east-west / internal auth — E3 mTLS cert-SAN"
+spec:
+  workloadSelector:
+    labels:
+      gateway.networking.k8s.io/gateway-name: poc-gateway
+  configPatches:
+    - applyTo: FILTER_CHAIN
+      match:
+        context: GATEWAY
+        listener:
+          portNumber: 443
+      patch:
+        operation: MERGE
+        value:
+          transport_socket:
+            name: envoy.transport_sockets.tls
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext
+              require_client_certificate: true
+              common_tls_context:
+                validation_context:
+                  trusted_ca:
+                    inline_string: |__TRUSTED_CA_PEM__

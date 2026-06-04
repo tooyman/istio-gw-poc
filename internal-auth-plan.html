@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Internal Authentication — Micro-Gateway Strategy & Implementation Plan</title>
+<style>
+  :root {
+    --bg: #0d1117; --bg-elev: #161b22; --bg-elev2: #1c2128; --border: #30363d;
+    --text: #e6edf3; --text-dim: #8b949e; --accent: #58a6ff; --accent2: #7ee787;
+    --accent3: #d2a8ff; --warn: #f0883e; --danger: #f85149;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.6; padding: 40px 20px; }
+  .container { max-width: 1000px; margin: 0 auto; }
+  h1 { font-size: 2rem; font-weight: 700; margin-bottom: 8px;
+    background: linear-gradient(135deg, var(--accent), var(--accent3));
+    -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+  .subtitle { color: var(--text-dim); font-size: 1.05rem; margin-bottom: 24px; }
+  .card { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 10px;
+    padding: 24px; margin-bottom: 20px; }
+  h2 { font-size: 1.4rem; margin-bottom: 16px; display: flex; align-items: center; gap: 10px; }
+  h2 .icon { width: 28px; height: 28px; display: inline-flex; align-items: center;
+    justify-content: center; background: var(--accent); border-radius: 6px; font-size: 1rem; }
+  h3 { font-size: 1.1rem; margin: 20px 0 10px; color: var(--accent2); }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border);
+    font-size: 0.92rem; vertical-align: top; }
+  th { background: var(--bg-elev2); color: var(--accent); font-weight: 600; }
+  td.num, th.num { text-align: right; font-family: var(--mono); }
+  td code, p code, li code, th code { background: var(--bg-elev2); color: var(--accent2);
+    padding: 2px 6px; border-radius: 4px; font-family: var(--mono); font-size: 0.85rem; }
+  .pill { background: var(--bg-elev2); color: var(--accent2); padding: 3px 10px;
+    border-radius: 20px; font-size: 0.8rem; font-weight: 600; }
+  .pill.win { background: rgba(126,231,135,0.15); color: var(--accent2); }
+  .pill.warn { background: rgba(240,136,62,0.15); color: var(--warn); }
+  .pill.acc { background: rgba(88,166,255,0.15); color: var(--accent); }
+  .pill.danger { background: rgba(248,81,73,0.15); color: var(--danger); }
+  pre.code { background: var(--bg-elev2); border: 1px solid var(--border); border-radius: 8px;
+    padding: 16px; overflow-x: auto; font-family: var(--mono); font-size: 0.82rem;
+    line-height: 1.5; margin: 12px 0; }
+  pre.code code { background: none; color: var(--text); padding: 0; }
+  .c-key { color: var(--accent3); } .c-str { color: var(--accent2); }
+  .c-com { color: var(--text-dim); } .c-fn { color: var(--accent); }
+  .flow { background: var(--bg-elev2); border-radius: 8px; padding: 16px; margin: 12px 0;
+    font-family: var(--mono); font-size: 0.85rem; overflow-x: auto; }
+  .flow pre { white-space: pre; color: var(--text-dim); }
+  .flow span.hl { color: var(--accent2); } .flow span.hl2 { color: var(--accent3); }
+  .flow .arrow { color: var(--accent); } .flow .bad { color: var(--danger); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  ul, ol { margin: 10px 0 10px 24px; } li { margin: 6px 0; }
+  .callout { border-left: 3px solid var(--accent); background: var(--bg-elev2);
+    padding: 12px 16px; border-radius: 0 8px 8px 0; margin: 14px 0; }
+  .callout.warn { border-color: var(--warn); } .callout.ok { border-color: var(--accent2); }
+  .callout.danger { border-color: var(--danger); }
+  .header-meta { display: flex; gap: 20px; flex-wrap: wrap; margin-bottom: 24px;
+    padding-bottom: 20px; border-bottom: 1px solid var(--border); }
+  .header-meta .item { font-size: 0.85rem; color: var(--text-dim); }
+  .header-meta .item strong { color: var(--text); display: block; font-size: 1.1rem; }
+  footer { text-align: center; color: var(--text-dim); font-size: 0.85rem; margin-top: 40px; }
+  .toc { columns: 2; font-size: 0.9rem; }
+  .toc a { color: var(--accent); text-decoration: none; }
+  .toc a:hover { text-decoration: underline; }
+  .phase { display: flex; gap: 14px; margin: 14px 0; align-items: flex-start; }
+  .phase .n { flex-shrink: 0; width: 40px; height: 40px; border-radius: 8px;
+    background: var(--bg-elev2); border: 1px solid var(--border); color: var(--accent);
+    font-weight: 700; display: flex; align-items: center; justify-content: center; }
+  .check { color: var(--accent2); } .cross { color: var(--danger); }
+  @media (max-width: 700px) { .grid2 { grid-template-columns: 1fr; } .toc { columns: 1; } }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <h1>Internal Authentication — Micro-Gateway Strategy</h1>
+  <p class="subtitle">Decision &amp; implementation plan for east-west / internal system-to-system auth. Decentralized micro-gateways, mTLS + JWT, no stretched service mesh.</p>
+
+  <div class="header-meta">
+    <div class="item"><strong>Decision</strong>micro-gateway, drop stretched mesh</div>
+    <div class="item"><strong>Auth</strong>mTLS (pipe) + JWT/key (identity)</div>
+    <div class="item"><strong>Reuses</strong>existing Gateway API + Lua POC</div>
+    <div class="item"><strong>IdP</strong>Keycloak (self-hosted, portable)</div>
+    <div class="item"><strong>Status</strong>implemented — see <code>api-governance/internal-auth/</code></div>
+    <div class="item"><strong>2026-05-31</strong>Plan date</div>
+  </div>
+
+  <!-- TL;DR -->
+  <div class="card">
+    <h2><span class="icon">★</span> TL;DR — What We Decided &amp; Why</h2>
+    <p>We started by linking <strong>N-S → central Kong</strong> and <strong>E-W → Istio service mesh</strong>. That coupling forced cross-cluster traffic into either a stretched mesh (complex) or the central gateway (unwanted). Stepping back, the cleaner answer for this estate is a <strong>micro-gateway per cluster</strong>.</p>
+    <div class="callout ok">
+      <strong>Decision.</strong> Deliver internal auth with a <strong>decentralized micro-gateway</strong> (the Istio Gateway API controller already POC'd, run <em>without</em> sidecars). Drop the stretched service mesh. Preserve mTLS + JWT with one rule: <strong>certs secure the pipe (gateway-to-gateway); tokens carry the identity (end-to-end)</strong>. The gateway derives the caller and stamps a trusted <code>sourcesystem</code> header — exactly like Kong does today.
+    </div>
+    <p><strong>Why this fits:</strong> no hard per-hop encryption mandate · hybrid multi-cloud needs portable identity (tokens beat per-pod certs) · the real pain was multi-cluster mesh complexity, which this removes · it reuses 100% of the existing Gateway API + Lua/WASM key-validation POC.</p>
+  </div>
+
+  <!-- TOC -->
+  <div class="card">
+    <h2><span class="icon">≡</span> Contents</h2>
+    <div class="toc">
+      <p><a href="#defs">1. Locked definitions (N-S / E-W)</a></p>
+      <p><a href="#mesh">2. Why micro-gateway, not mesh</a></p>
+      <p><a href="#arch">3. Target architecture</a></p>
+      <p><a href="#ns">4. The canonical N-S two-leg flow</a></p>
+      <p><a href="#derive">5. Deriving <code>sourcesystem</code> in Lua</a></p>
+      <p><a href="#tradeoff">6. What we keep / give up</a></p>
+      <p><a href="#impl">7. Implementation plan</a></p>
+      <p><a href="#verify">8. Verification</a></p>
+      <p><a href="#open">9. IdP decision (resolved)</a></p>
+      <p><a href="#shipped">10. What was built</a></p>
+    </div>
+  </div>
+
+  <!-- 1. DEFS -->
+  <div class="card" id="defs">
+    <h2><span class="icon">▤</span> 1. Locked Definitions — N-S / E-W by Trust Domain</h2>
+    <p>The terms are ambiguous because people mix <em>geography</em> with <em>trust boundary</em>. We draw the line by <strong>trust domain, not geography</strong>. Each environment (on-prem, AWS, Azure) = <strong>one trust domain</strong> by default.</p>
+    <ul>
+      <li><strong>East-West</strong> = both sides in the <em>same</em> trust domain → authenticate by workload identity / mTLS, <em>no gateway needed</em>.</li>
+      <li><strong>North-South</strong> = traffic <em>crosses into</em> a trust domain → through a <strong>micro-gateway</strong>, authenticated by <strong>token/key (+ mTLS)</strong>.</li>
+    </ul>
+    <table>
+      <thead><tr><th>Example</th><th>Same trust domain?</th><th>Verdict</th><th>Auth</th></tr></thead>
+      <tbody>
+        <tr><td>App A (on-prem) → App B (AWS)</td><td><span class="cross">✗</span> on-prem ≠ AWS</td><td><span class="pill acc">North-South</span></td><td>micro-GW + token/key, mTLS</td></tr>
+        <tr><td>App C (Azure) → App D (Azure), same cluster</td><td><span class="check">✓</span></td><td><span class="pill">East-West</span></td><td>direct, trust-zone + JWT</td></tr>
+        <tr><td>App C (AKS-1) → App D (AKS-2), both Azure</td><td><span class="check">✓</span> <em>if joined</em></td><td><span class="pill">East-West</span>*</td><td>micro-GW → micro-GW, mTLS + JWT</td></tr>
+      </tbody>
+    </table>
+    <p style="color:var(--text-dim);font-size:0.85rem">* E-W only if AKS-1 &amp; AKS-2 are deliberately joined into one Azure trust domain; otherwise it is N-S. Either way it goes gateway-to-gateway, <strong>never</strong> through the central Kong.</p>
+    <div class="callout">Team one-liner: <strong>same trust domain = E-W (mTLS/identity); crossing into one = N-S (micro-gateway + token). Environment = trust domain by default.</strong></div>
+  </div>
+
+  <!-- 2. MESH -->
+  <div class="card" id="mesh">
+    <h2><span class="icon">⚖</span> 2. Why Micro-Gateway, Not a Service Mesh</h2>
+    <p>A service <strong>mesh</strong> puts a proxy next to <em>every workload</em>; a <strong>gateway</strong> is a chokepoint you route through. Both ship under "Istio" — but they are different commitments.</p>
+    <table>
+      <thead><tr><th></th><th>Service mesh (sidecar/ambient)</th><th>Micro-gateway <span class="pill win">chosen</span></th></tr></thead>
+      <tbody>
+        <tr><td>mTLS scope</td><td>every pod-to-pod hop (automatic)</td><td>gateway-to-gateway + client-to-gateway</td></tr>
+        <tr><td>Identity</td><td>per-pod X.509 / SPIFFE SVID</td><td>JWT carried in the request</td></tr>
+        <tr><td>Cross-cluster</td><td>stretched mesh: shared CA, multi-primary, endpoint discovery <span class="pill warn">complex</span></td><td>gateways peer over the network <span class="pill win">simple</span></td></tr>
+        <tr><td>Cert scale</td><td>thousands (every pod)</td><td>tens (just gateways)</td></tr>
+        <tr><td>Cost</td><td>sidecar tax / ambient ops</td><td>one hop per boundary crossed</td></tr>
+      </tbody>
+    </table>
+    <div class="callout ok"><strong>Dropping the mesh ≠ dropping Istio.</strong> The Istio Gateway API controller runs fine as a standalone Envoy with <em>zero sidecars</em>. We keep the entire POC — Gateway API, the Lua/WASM <code>x-api-key</code> filter, the multi-team model, JWT validation — and simply stop injecting sidecars and stop using mesh-only features (<code>PeerAuthentication STRICT</code>, per-workload <code>AuthorizationPolicy</code>).</div>
+    <p>The existing strategy was already 80% here: <em>"App → Istio GW → App," one gateway per namespace, single-cluster scoped, multi-cluster mesh deferred</em>. This plan makes the mesh-vs-gateway choice explicit and picks gateway.</p>
+  </div>
+
+  <!-- 3. ARCH -->
+  <div class="card" id="arch">
+    <h2><span class="icon">◎</span> 3. Target Architecture</h2>
+    <div class="flow"><pre>
+ EXTERNAL / partner  ─────▶ [ <span class="hl2">Kong</span> central GW ] ──▶ app     (N-S, API product lifecycle — unchanged)
+
+ INTERNAL cross-cluster / cross-cloud  (decentralized — NOT via Kong)
+   App C (AKS-1) ─JWT─▶ [ <span class="hl">micro-GW</span> AKS-1 ] ═<span class="arrow">mTLS</span>═▶ [ <span class="hl">micro-GW</span> AKS-2 ] ─JWT─▶ App D (AKS-2)
+
+ INTERNAL intra-cluster (same trust domain)
+   App C ──▶ App D     direct: <span class="hl2">trust-zone + NetworkPolicy + JWT</span>  (optional per-cluster Ambient)
+
+        identities = <span class="hl">JWT / SPIFFE</span>      gateway certs chain to <span class="hl2">Vault PKI</span> (tens of certs)
+    </pre></div>
+    <div class="grid2">
+      <div>
+        <h3>Certs secure the pipe</h3>
+        <ul>
+          <li>mTLS between gateways (+ client→gateway), certs from existing <strong>Vault PKI</strong>.</li>
+          <li>Only gateway certs to manage — <strong>tens, not thousands</strong>. No mesh CA machinery.</li>
+          <li>Optional SPIFFE federation across per-environment CAs.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Tokens carry the identity</h3>
+        <ul>
+          <li>JWT (client-credentials / SPIFFE JWT-SVID) = portable caller identity.</li>
+          <li>Validated at <strong>each gateway hop</strong>; survives clusters &amp; clouds.</li>
+          <li>More portable for hybrid multi-cloud than per-pod certs.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. NS FLOW -->
+  <div class="card" id="ns">
+    <h2><span class="icon">⇄</span> 4. The Canonical North-South Flow (Two Legs)</h2>
+    <p>A gateway <strong>terminates</strong> TLS — it is a deliberate man-in-the-middle. So a gateway-mediated call is <em>two independent TLS connections</em>, not one tunnel:</p>
+    <div class="flow"><pre>
+        LEG 1 (cross-domain, N-S)            LEG 2 (into the callee)
+ App A ─<span class="arrow">mTLS + JWT/key</span>─▶ [ <span class="hl">micro-GW</span> ] ─<span class="arrow">mTLS</span>─▶ App B
+        cert: "trusted workload"   terminates leg 1     <span class="bad">new</span> TLS connection
+        JWT/key: "who + scopes"    validates + derives  GW presents <span class="bad">its own</span> cert
+                                   <span class="hl2">forwards identity ▼</span>      App B verifies the GW
+                                   ──── JWT / sourcesystem ────▶
+    </pre></div>
+    <div class="callout danger">
+      <strong>The trap:</strong> mTLS does <u>not</u> pass through the gateway. On leg 2, App B's TLS peer is the <em>gateway</em>, not App A — the cert proves "my trusted gateway called me," nothing about the original caller. That is exactly why the <strong>JWT must be forwarded</strong>: the token is the end-to-end identity that survives the hop, and App B re-validates it. Without it you have a <em>confused deputy</em>.
+    </div>
+    <p><strong>Rule for the whole estate:</strong> mTLS = hop-by-hop transport trust · JWT = end-to-end caller identity · re-validate the token at <em>every</em> gateway it passes through. Token handling options at the GW: pass-through · token exchange (RFC 8693) · stamp a verified header (<code>sourcesystem</code>).</p>
+  </div>
+
+  <!-- 5. DERIVE -->
+  <div class="card" id="derive">
+    <h2><span class="icon">⚙</span> 5. Deriving <code>sourcesystem</code> at the Micro-Gateway (Lua)</h2>
+    <p>This mirrors what Kong does today: validate the caller → derive "who" → stamp a trusted header. Your benchmark's <strong>Option 2 (Lua + inline SHA256)</strong> already stamps <code>x-consumer-id</code>; we rename it to <code>sourcesystem</code> and add cert- and JWT-based derivation. One filter, three sources.</p>
+
+    <div class="callout danger"><strong>Anti-spoofing (mandatory, all paths):</strong> <code>headers():remove("sourcesystem")</code> the client-supplied value <em>before</em> stamping the gateway-derived one — or a caller could forge a trusted identity.</div>
+
+    <h3>A. From API key — what you have, renamed</h3>
+    <pre class="code"><code><span class="c-com">-- strip first, then validate + derive</span>
+handle:headers():<span class="c-fn">remove</span>(<span class="c-str">"sourcesystem"</span>)
+<span class="c-key">local</span> consumer = KEY_TABLE[<span class="c-fn">sha256</span>(handle:headers():<span class="c-fn">get</span>(<span class="c-str">"x-api-key"</span>))]
+<span class="c-key">if</span> <span class="c-key">not</span> consumer <span class="c-key">then</span> handle:<span class="c-fn">respond</span>({[<span class="c-str">":status"</span>]=<span class="c-str">"401"</span>}, <span class="c-str">"invalid key"</span>); <span class="c-key">return</span> <span class="c-key">end</span>
+handle:headers():<span class="c-fn">add</span>(<span class="c-str">"sourcesystem"</span>, consumer)</code></pre>
+
+    <h3>B. From the mTLS client cert — offload mTLS, derive from SAN</h3>
+    <p>When the gateway terminates mutual TLS, the peer cert is available to Lua via <code>streamInfo</code>:</p>
+    <pre class="code"><code><span class="c-key">local</span> ssl = handle:<span class="c-fn">streamInfo</span>():<span class="c-fn">downstreamSslConnection</span>()
+<span class="c-key">if</span> ssl == <span class="c-key">nil</span> <span class="c-key">or</span> <span class="c-key">not</span> ssl:<span class="c-fn">peerCertificatePresented</span>() <span class="c-key">then</span>
+  handle:<span class="c-fn">respond</span>({[<span class="c-str">":status"</span>]=<span class="c-str">"403"</span>}, <span class="c-str">"client cert required"</span>); <span class="c-key">return</span>
+<span class="c-key">end</span>
+<span class="c-key">local</span> sans   = ssl:<span class="c-fn">uriSanPeerCertificate</span>()        <span class="c-com">-- {"spiffe://onprem.td/ns/pay/sa/app-a"}</span>
+<span class="c-key">local</span> system = SPIFFE_TO_SYSTEM[sans[<span class="c-str">1</span>]] <span class="c-key">or</span> sans[<span class="c-str">1</span>]
+handle:headers():<span class="c-fn">add</span>(<span class="c-str">"sourcesystem"</span>, system)</code></pre>
+    <p style="font-size:0.88rem;color:var(--text-dim)">Useful methods: <code>peerCertificatePresented()</code>, <code>uriSanPeerCertificate()</code>, <code>subjectPeerCertificate()</code>, <code>dnsSansPeerCertificate()</code>. Prereq: the gateway listener must terminate <strong>mutual TLS</strong> (verify client cert against the caller's CA bundle).</p>
+
+    <h3>C. From a JWT — verify in Envoy, read the result in Lua</h3>
+    <pre class="code"><code><span class="c-key">local</span> md     = handle:<span class="c-fn">streamInfo</span>():<span class="c-fn">dynamicMetadata</span>():<span class="c-fn">get</span>(<span class="c-str">"envoy.filters.http.jwt_authn"</span>)
+<span class="c-key">local</span> claims = md <span class="c-key">and</span> md[<span class="c-str">"&lt;provider&gt;"</span>]
+<span class="c-key">local</span> who    = claims <span class="c-key">and</span> (claims[<span class="c-str">"client_id"</span>] <span class="c-key">or</span> claims[<span class="c-str">"sub"</span>])
+<span class="c-key">if</span> <span class="c-key">not</span> who <span class="c-key">then</span> handle:<span class="c-fn">respond</span>({[<span class="c-str">":status"</span>]=<span class="c-str">"401"</span>}, <span class="c-str">"no verified identity"</span>); <span class="c-key">return</span> <span class="c-key">end</span>
+handle:headers():<span class="c-fn">add</span>(<span class="c-str">"sourcesystem"</span>, who)</code></pre>
+    <div class="callout warn"><strong>Never verify the JWT in Lua.</strong> A Lua base64 decode reads claims but does <em>not</em> check the signature — a caller could forge any identity. Let Istio <code>RequestAuthentication</code> / Envoy <code>jwt_authn</code> verify first (it runs <em>before</em> the Lua filter); Lua only consumes the trusted result.</div>
+
+    <h3>Kong parity at a glance</h3>
+    <table>
+      <thead><tr><th></th><th>Kong (central)</th><th>Istio micro-gateway (Lua)</th></tr></thead>
+      <tbody>
+        <tr><td>Validate</td><td><code>key-auth</code> plugin</td><td>Lua: key / cert SAN / verified JWT claim</td></tr>
+        <tr><td>Derive who</td><td>Consumer lookup</td><td><code>KEY_TABLE</code> / <code>SPIFFE_TO_SYSTEM</code> / claim</td></tr>
+        <tr><td>Stamp</td><td><code>sourcesystem</code> header</td><td><code>headers():add("sourcesystem", who)</code></td></tr>
+        <tr><td>Anti-spoof</td><td>strip inbound</td><td><code>headers():remove("sourcesystem")</code> first</td></tr>
+      </tbody>
+    </table>
+    <p>Performance is a non-issue: the benchmark showed inline Lua adds <strong>~0.05 ms p95</strong>; a cert-SAN read or metadata lookup stays in that same sub-millisecond band.</p>
+  </div>
+
+  <!-- 6. TRADEOFF -->
+  <div class="card" id="tradeoff">
+    <h2><span class="icon">⊟</span> 6. What We Keep / What We Give Up</h2>
+    <div class="grid2">
+      <div>
+        <h3><span class="check">✓</span> Keep</h3>
+        <ul>
+          <li>Entire Gateway API + Lua/WASM key-validation POC.</li>
+          <li>mTLS (gateway-to-gateway + client) and JWT.</li>
+          <li>Kong for external N-S + API product lifecycle.</li>
+          <li>No sidecar tax, no multi-cluster mesh complexity.</li>
+        </ul>
+      </div>
+      <div>
+        <h3><span class="cross">✗</span> Give up (consciously)</h3>
+        <ul>
+          <li>Automatic mTLS on <em>every</em> intra-cluster pod-to-pod hop.</li>
+          <li>Per-workload <code>AuthorizationPolicy</code> granularity.</li>
+        </ul>
+      </div>
+    </div>
+    <p><strong>Covering the intra-cluster gap</strong> (pods talking directly, not via a gateway):</p>
+    <ol>
+      <li><strong>Cluster = trust zone + NetworkPolicy + JWT</strong> on sensitive calls — pragmatic default (matches "no hard mandate").</li>
+      <li><strong>Library / app mTLS</strong> for crown-jewel services only.</li>
+      <li>Route sensitive intra-cluster calls through the <strong>local</strong> micro-gateway.</li>
+      <li>Future option: <strong>per-cluster Ambient</strong> (each cluster its own ambient mesh — NOT stretched) if ubiquitous workload mTLS is ever required.</li>
+    </ol>
+  </div>
+
+  <!-- 7. IMPL -->
+  <div class="card" id="impl">
+    <h2><span class="icon">▣</span> 7. Implementation Plan</h2>
+
+    <div class="phase"><div class="n">1</div><div>
+      <h3 style="margin-top:0">Lua filter — <code>sourcesystem</code> derivation</h3>
+      Extend <code>api-governance/option-b-lua-hash/envoyfilter.yaml</code>: rename stamped header to <code>sourcesystem</code>, add cert-SAN and JWT-claim paths, add the strip-before-stamp guard. Wire <code>RequestAuthentication</code> so the JWT is verified before Lua runs.
+    </div></div>
+
+    <div class="phase"><div class="n">2</div><div>
+      <h3 style="margin-top:0">mTLS without the mesh</h3>
+      Configure the gateway listener for mutual TLS (terminate + verify client cert). Issue gateway certs from the existing <strong>Vault PKI</strong> (<code>vault/vault/</code>). Document gateway-to-gateway trust (optional SPIFFE federation per environment).
+    </div></div>
+
+    <div class="phase"><div class="n">3</div><div>
+      <h3 style="margin-top:0">De-mesh the security layer</h3>
+      Replace mesh-wide <code>PeerAuthentication: STRICT</code> and per-workload <code>AuthorizationPolicy</code> with gateway-enforced auth + <strong>NetworkPolicy</strong> (cluster trust zone). Keep <code>RequestAuthentication</code> at the gateway. Files: <code>api-governance/security/peer-auth.yaml</code>, <code>authz-policy.yaml</code>.
+    </div></div>
+
+    <div class="phase"><div class="n">4</div><div>
+      <h3 style="margin-top:0">Benchmark the derivation sources</h3>
+      Reuse <code>benchmark/run-benchmark.sh</code> + k6. Add scenarios: <strong>key vs cert-SAN vs JWT-claim</strong> derivation. Capture p50/p95/p99 + RPS, mirroring <code>poc-benchmark-report.html</code>.
+    </div></div>
+
+    <div class="phase"><div class="n">5</div><div>
+      <h3 style="margin-top:0">Update the strategy docs</h3>
+      Recast <code>hybrid-api-strategy-plan.html</code> §4.3 (mTLS) and the "multi-cluster mesh future" open question to the micro-gateway model; fold the N-S two-leg diagram into <code>internal-auth-strategy.html</code>.
+    </div></div>
+  </div>
+
+  <!-- 8. VERIFY -->
+  <div class="card" id="verify">
+    <h2><span class="icon">✓</span> 8. Verification</h2>
+    <ol>
+      <li><strong>Stamp + strip:</strong> send key / client-cert / JWT → correct <code>sourcesystem</code> stamped; an inbound spoofed <code>sourcesystem</code> is removed.</li>
+      <li><strong>mTLS offload:</strong> no client cert → <code>403</code>; valid cert → SAN-derived <code>sourcesystem</code>.</li>
+      <li><strong>JWT:</strong> tampered token rejected by <code>jwt_authn</code> (Lua never sees it); valid token → claim-derived <code>sourcesystem</code>.</li>
+      <li><strong>Benchmark:</strong> key vs cert vs JWT overhead, 0% errors, sub-millisecond band.</li>
+    </ol>
+  </div>
+
+  <!-- 9. RESOLVED -->
+  <div class="card" id="open">
+    <h2><span class="icon">✓</span> 9. IdP Decision (resolved)</h2>
+    <div class="callout ok">
+      <strong>LeanFlowPro is not an IdP</strong> — it is the API-product / key-provisioning layer (north-south). The JWT/OAuth2 layer is a separate concern, and we self-host <strong>Keycloak</strong> for it.
+    </div>
+    <p><strong>Why Keycloak.</strong> The locked constraints are on-prem <em>plus</em> multi-cloud with portability as a first-class requirement. A cloud-native IdP (Auth0 / Entra ID / Cognito) pins identity to one cloud; Keycloak is open-source, runs identically everywhere, speaks OAuth2 <strong>client-credentials</strong> for system-to-system auth, and exposes a standard OIDC <strong>JWKS</strong> endpoint that Istio <code>RequestAuthentication</code> consumes natively.</p>
+    <table>
+      <thead><tr><th>Setting</th><th>Value</th></tr></thead>
+      <tbody>
+        <tr><td>Realm</td><td><code>internal</code> · service clients <code>app-c</code>, <code>app-d</code> (client-credentials)</td></tr>
+        <tr><td>Issuer</td><td><code>http://keycloak.idp.svc.cluster.local:8080/realms/internal</code></td></tr>
+        <tr><td>JWKS</td><td><code>…/realms/internal/protocol/openid-connect/certs</code></td></tr>
+        <tr><td>Claim → who</td><td><code>client_id</code> (mapper) → <code>azp</code> → <code>sub</code></td></tr>
+      </tbody>
+    </table>
+    <p>Manifests: <code>idp/keycloak/</code> · wiring: <code>api-governance/internal-auth/request-authentication.yaml</code>.</p>
+  </div>
+
+  <!-- 10. SHIPPED -->
+  <div class="card" id="shipped">
+    <h2><span class="icon">▣</span> 10. What Was Built</h2>
+    <p>The plan is implemented additively — the north-south POC stays runnable; all east-west artifacts live under new trees.</p>
+    <table>
+      <thead><tr><th>Phase</th><th>Artifact</th></tr></thead>
+      <tbody>
+        <tr><td>1 · sourcesystem filter</td><td><code>api-governance/internal-auth/envoyfilter-sourcesystem.yaml</code> (3 sources + strip-guard) · <code>request-authentication.yaml</code></td></tr>
+        <tr><td>2 · mTLS w/o mesh</td><td><code>internal-auth/gateway-mtls-listener.yaml</code> (:443 mutual TLS) · <code>vault/vault/pki-init-job.yaml</code> (gateway certs)</td></tr>
+        <tr><td>3 · de-mesh</td><td><code>internal-auth/peer-auth.yaml</code> (PERMISSIVE) · <code>networkpolicy.yaml</code> (trust zone)</td></tr>
+        <tr><td>4 · benchmark</td><td><code>benchmark/k6-ew-script.js</code> · <code>benchmark/run-ew-benchmark.sh</code> (key vs JWT vs cert)</td></tr>
+        <tr><td>IdP</td><td><code>idp/keycloak/</code> (deployment + realm import)</td></tr>
+        <tr><td>orchestration</td><td><code>hack/setup-internal-auth.sh</code> · <code>api-governance/internal-auth/README.md</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <footer>Internal Authentication — Micro-Gateway Strategy &amp; Implementation Plan · Istio Distributed Gateway POC · 2026-05-31 · for review</footer>
+
+</div>
+</body>
+</html>

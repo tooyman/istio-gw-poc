@@ -1,0 +1,21 @@
+# In-cluster DNS for Keycloak.
+#
+# This exact name is load-bearing: it is BOTH
+#   • the OIDC issuer host (KC_HOSTNAME below), and
+#   • the jwksUri host that Istio RequestAuthentication fetches keys from, and
+#   • the token endpoint the k6 benchmark / clients call for client-credentials.
+# Token `iss` must match the RequestAuthentication issuer exactly, so everything
+# resolves Keycloak through this one name:
+#   http://keycloak.idp.svc.cluster.local:8080
+apiVersion: v1
+kind: Service
+metadata:
+  name: keycloak
+  namespace: idp
+spec:
+  selector:
+    app: keycloak
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080

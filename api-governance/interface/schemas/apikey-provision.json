@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://leanflowpro.internal/schemas/apikey-provision/v1",
+  "title": "APIKeyProvisionRequest",
+  "description": "Payload LeanFlowPro submits after an API key is approved in the SDLC governance flow. The distributed gateway side (Istio) uses this to create a consumer Secret in the infra namespace, which the key-sync controller then applies to the EnvoyFilter.",
+  "type": "object",
+  "required": ["keyId", "hashedSecret", "consumer", "targetGateway"],
+  "properties": {
+    "keyId": {
+      "type": "string",
+      "description": "Unique key identifier. Used as the Secret name suffix: consumer-{keyId}.",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$"
+    },
+    "hashedSecret": {
+      "type": "string",
+      "description": "bcrypt or PBKDF2 hash of the raw API key. NEVER send the plaintext key."
+    },
+    "consumer": {
+      "type": "string",
+      "description": "Owning team or system identifier. e.g. team-payments, system-erp."
+    },
+    "targetGateway": {
+      "type": "string",
+      "enum": ["centralized", "distributed", "both"],
+      "description": "Which gateway(s) to provision this key on. 'distributed' targets Istio clusters."
+    },
+    "targetCluster": {
+      "type": "string",
+      "description": "Kubernetes cluster name. Required when targetGateway is 'distributed' or 'both'."
+    },
+    "targetNamespace": {
+      "type": "string",
+      "default": "infra",
+      "description": "Gateway namespace where the consumer Secret is created."
+    },
+    "policies": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Policy IDs to attach at provisioning time. Resolved against the policy registry.",
+      "example": ["rate-limit-100rpm", "allow-service-x"]
+    },
+    "expiresAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO8601 expiry timestamp. The key-sync controller will rotate/remove the key after this date."
+    }
+  },
+  "additionalProperties": false
+}

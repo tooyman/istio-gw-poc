@@ -1,0 +1,36 @@
+# NOTE: Per-workload AuthorizationPolicy is the service-mesh posture. The
+# east-west micro-gateway model replaces it with gateway-enforced auth +
+# NetworkPolicy (cluster = trust zone) — see
+# api-governance/internal-auth/networkpolicy.yaml.
+---
+# 1. Deny everything by default (zero-trust baseline).
+#    No workload in team-payments can receive traffic unless explicitly allowed below.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: deny-all
+  namespace: team-payments
+spec: {}
+
+---
+# 2. Allow the Istio-managed gateway pod to reach the backend service.
+#    The gateway pod runs under ServiceAccount poc-gateway-istio in the infra namespace,
+#    which Istio creates automatically when it deploys the Gateway resource.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: allow-gateway-to-backend
+  namespace: team-payments
+spec:
+  selector:
+    matchLabels:
+      app: backend
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals:
+              - "cluster.local/ns/infra/sa/poc-gateway-istio"
+      to:
+        - operation:
+            methods: ["GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"]
